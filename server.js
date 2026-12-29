@@ -2,7 +2,7 @@
    Guardado: por defecto, un archivo por partida en DATA_DIR.
    Si existen UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN, usa esa base de datos. */
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const E = require('./engine.js');
 const PORT = process.env.PORT || 3000, DATA = process.env.DATA_DIR || path.join(__dirname, 'partidas');
 const BOT_MS = +(process.env.BOT_MS || 1300), KEEP_DAYS = 60;
@@ -64,7 +64,7 @@ function runBots(r) {
   r.timer = setTimeout(() => {
     r.timer = null; if (!r.subs.size) return;
     change(r, d => { const m = E.bot(d.game, rng); if (m) E.act(d.game, m.id, m.a, rng); }).catch(e => { console.error('bot', e.message); setTimeout(() => runBots(r), 5000).unref(); });
-  }, BOT_MS);
+  }, BOT_MS * (r.d.game.fx.some(f => f.t === 'dice') ? 2.6 : 1)); // deja ver la tirada antes de seguir
 }
 const who = (r, key) => { const id = r.d.keys[hash(key || '')]; if (!id || !r.d.game.players.some(p => p.id === id)) fail(403, 'Tu acceso a esta partida no es válido.'); return id; };
 const newKey = (d, id) => { const k = crypto.randomBytes(18).toString('base64url'); d.keys[hash(k)] = id; return k; };
@@ -124,7 +124,10 @@ setInterval(() => {
 
 /* ---------- HTTP ---------- */
 const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'],
-  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'] };
+  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/tablero3d.js': ['tablero3d.js', 'text/javascript'] };
+for (const f of ['three.module.min.js', 'three.core.min.js', 'RoundedBoxGeometry.js', 'BufferGeometryUtils.js']) FILES['/lib/' + f] = ['lib/' + f, 'text/javascript'];
+const cache = {}; // cada archivo, comprimido una sola vez
+async function file(f) { return cache[f] ||= await (async () => { const raw = await fs.promises.readFile(path.join(__dirname, f)); return { raw, gz: /png$/.test(f) ? null : zlib.gzipSync(raw), tag: '"' + crypto.createHash('sha1').update(raw).digest('base64url') + '"' }; })(); }
 const body = req => new Promise((yes, no) => {
   let n = 0; const a = [];
   req.on('data', c => { n += c.length; if (n > 16384) { no(Object.assign(new Error('Petición demasiado grande.'), { http: 413 })); req.destroy(); } else a.push(c); });
@@ -139,8 +142,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url === '/salud') return json(200, { ok: true });
     if (req.method === 'POST' && url.startsWith('/api/') && Object.hasOwn(API, url.slice(5))) return json(200, await API[url.slice(5)](await body(req), req));
     if ((req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(FILES, url)) {
-      const [f, t] = FILES[url]; const b = await fs.promises.readFile(path.join(__dirname, f));
-      res.writeHead(200, { 'content-type': t + (/png/.test(t) ? '' : '; charset=utf-8'), 'cache-control': 'no-cache' }); return res.end(req.method === 'HEAD' ? '' : b);
+      const [f, t] = FILES[url], b = await file(f), gz = b.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), h = { 'content-type': t + (/png/.test(t) ? '' : '; charset=utf-8'), 'cache-control': 'no-cache', etag: b.tag, vary: 'accept-encoding' };
+      if (req.headers['if-none-match'] === b.tag) { res.writeHead(304, h); return res.end(); }
+      if (gz) h['content-encoding'] = 'gzip'; res.writeHead(200, h); return res.end(req.method === 'HEAD' ? '' : gz ? b.gz : b.raw);
     }
     json(404, { error: 'No encontrado.' });
   } catch (e) {

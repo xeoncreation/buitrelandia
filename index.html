@@ -4,8 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#4a1a33">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="logo.svg"><link rel="apple-touch-icon" href="icono-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css"></head>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script></head>
 <body>
+<div id="stage" hidden></div>
 <main id="home" class="screen">
   <header class="hero"><div class="logo" data-logo></div><h1>Buitrelandia</h1><p>Compra Madrid barrio a barrio. Arruina a tus amigos. Con corbata.</p></header>
   <section class="sheet">
@@ -24,11 +26,13 @@
     <ul id="lplayers"></ul><div id="lopts"></div><button class="ghost leave">Volver al inicio</button></section>
 </main>
 <main id="game" hidden>
+  <div id="strip"></div>
+  <div id="tools"><button data-tool="menu" aria-label="Menú: bienes, tratos y chat">☰</button><button data-tool="vista" aria-label="Ver todo el tablero o tu ficha">🗺️</button><button data-tool="hora"></button></div>
   <div class="boardwrap"><div id="board"><div id="cells"></div><div id="center" aria-live="polite"></div><div id="pawns"></div></div></div>
-  <aside><div id="players"></div>
+  <aside><button id="closem" data-tool="menu">Volver al tablero</button><div id="players"></div>
     <nav id="tabs"><button data-tab="bienes">Mis bienes</button><button data-tab="tratos">Tratos</button><button data-tab="registro">Registro</button><button data-tab="chat">Chat</button></nav>
     <div id="panel"></div><form id="chatf" hidden><input id="chatx" maxlength="200" placeholder="Escribe un mensaje" aria-label="Mensaje" autocomplete="off"><button>Enviar</button></form>
-    <footer><button class="ghost" id="rules">Reglas</button><button class="ghost" id="mylink2">Mi enlace</button><button class="ghost leave">Salir</button></footer></aside>
+    <footer><button class="ghost" data-tool="plano">Tablero plano</button><button class="ghost" id="rules">Reglas</button><button class="ghost" id="mylink2">Mi enlace</button><button class="ghost leave">Salir</button></footer></aside>
 </main>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script src="engine.js"></script><script src="app.js"></script>

@@ -12,7 +12,8 @@ const ICON = { nudo: '🚇', burofax: '📨', pelotazo: '💥', pago: '🧾', sa
 const SHORT = { 14: 'Avda. América', 9: 'Portal anuncios', 27: 'Pisos por noches', 0: 'Ronda de inversión', 18: 'Asamblea vecinal' };
 const color = c => c.g ? E.GROUPS[c.g].color : c.t === 'nudo' ? '#5b6478' : '#b07a10';
 
-let S = null, G = null, net = null, shown = {}, seen = -1, busy = false, moves = [], tab = 'bienes', lastDice = -1, unread = 0, chatN = 0;
+let S = null, G = null, net = null, shown = {}, seen = -1, busy = false, tab = 'bienes', lastDice = -1, unread = 0, chatN = 0;
+let V = null, queue = [], doing = '', menu = false;
 let sel = ls.get('ficha', 'caca');
 const say = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => t.classList.remove('on'), 3200); };
 const P = id => G.players.find(p => p.id === id), me = () => P(S.me);
@@ -50,7 +51,7 @@ function Online(cred) {
 function Local(game, id) {
   let timer, off = false;
   const push = () => { ls.set('local', { game, id }); receive({ me: id, game: E.view(structuredClone(game)), chat: [], online: game.players.map(p => p.id) }); next(); };
-  const next = () => { clearTimeout(timer); if (!off && E.bot(game, () => .99)) timer = setTimeout(() => { if (busy) return next(); const m = E.bot(game); if (m) { E.act(game, m.id, m.a); push(); } }, 900); };
+  const next = () => { clearTimeout(timer); if (!off && E.bot(game, () => .99)) timer = setTimeout(() => { if (busy || document.hidden) return next(); const m = E.bot(game); if (m) { E.act(game, m.id, m.a); push(); } }, V ? 450 : 900); };
   setTimeout(push);
   return { local: true, send: async a => { const c = structuredClone(game); E.act(c, id, a); game = c; push(); }, close() { off = true; clearTimeout(timer); } };
 }
@@ -59,7 +60,7 @@ function enter(cred) {
   const l = ls.get('salas', []).filter(x => x.code !== cred.code); l.unshift(cred); ls.set('salas', l.slice(0, 8));
   reset(); net = Online(cred); try { history.replaceState(null, '', '#' + cred.code); } catch {}
 }
-function reset() { if (net) net.close(); net = null; S = G = null; shown = {}; seen = -1; moves = []; busy = false; lastDice = -1; chatN = unread = 0; }
+function reset() { if (net) net.close(); net = null; S = G = null; shown = {}; seen = -1; queue = []; busy = false; lastDice = -1; chatN = unread = 0; drawer(false); if (V) V.idle(); }
 function leave() { reset(); if ($('dlg').open) $('dlg').close(); try { history.replaceState(null, '', '#'); } catch {} home(); }
 
 /* ---------- Inicio ---------- */
@@ -87,23 +88,38 @@ function receive(m) {
   if (S.chat.length && (S.chat.at(-1).at !== chatN)) { if (!first && tab !== 'chat') unread++; chatN = S.chat.at(-1).at; }
   if (G.status === 'lobby') { show('lobby'); return lobby(); }
   if ($('game').hidden) { show('game'); window.scrollTo(0, 0); }
-  if (first) { seen = G.seq; G.players.forEach(p => { shown[p.id] = p.pos; }); }
+  if (first) { seen = G.seq; G.players.forEach(p => { shown[p.id] = p.pos; }); if (V) V.sync(G, shown, false).then(resume); }
   else if (G.seq > seen) {
-    seen = G.seq;
-    for (const f of G.fx) if (f.t === 'move' || f.t === 'jail') moves.push(f);
-    G.players.forEach(p => { if (shown[p.id] === undefined) shown[p.id] = p.pos; });
-    if (moves.length && !busy) animate();
+    const fx = G.seq === seen + 1 ? G.fx : []; seen = G.seq; G.players.forEach(p => { if (shown[p.id] === undefined) shown[p.id] = p.pos; });
+    queue.push({ g: G, fx }); if (!busy) animate();
   }
   render();
 }
+/** Al volver a una partida, la cámara se coloca donde toca. */
+function resume() { if (V && G && G.status === 'playing') { const id = E.actor(G); if (id === S.me) V.follow(shown[id], 8.4); else V.wide(); } }
+const still = () => document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+/** Enseña cada jugada en orden. Si se acumulan muchas, las viejas se saltan. */
 async function animate() {
-  busy = true; const slow = !matchMedia('(prefers-reduced-motion:reduce)').matches && !document.hidden, my = net;
-  if (slow) await new Promise(r => setTimeout(r, 450));
-  while (moves.length && my === net) {
-    const f = moves.shift(); if (f.t === 'jail' || !slow) { shown[f.p] = f.t === 'jail' ? E.JAIL : f.to; pawns(); if (slow) await new Promise(r => setTimeout(r, 200)); continue; }
-    let i = shown[f.p]; while (i !== f.to && my === net) { i = (i + (f.back ? -1 : 1) + E.N) % E.N; shown[f.p] = i; pawns(); await new Promise(r => setTimeout(r, 125)); }
+  const my = net, ok = () => my === net; busy = true;
+  while (queue.length && ok()) {
+    const { g, fx } = queue.shift(), skip = still() || queue.length > 4, who = id => { const p = g.players.find(x => x.id === id); return p ? p.name : ''; };
+    if (skip) { g.players.forEach(p => { shown[p.id] = p.pos; }); if (V) await V.sync(g, shown, false); continue; }
+    for (const f of fx) {
+      if (!ok()) return; const mine = f.p === S.me, far = mine ? 7.8 : 9.4; if (V) V.speed(queue.length > 1 ? 2 : mine ? 1 : 1.35);
+      if (f.t === 'dice') { doing = who(f.p) + ' tira los dados'; render(); if (V) { V.setActive(f.p); V.follow(shown[f.p], far); await V.roll(f.d); } else await pause(450); }
+      else if (f.t === 'jail') { doing = who(f.p) + ' va al juzgado'; render(); if (V) await V.step(f.p, E.JAIL, 650, far); shown[f.p] = E.JAIL; pawns(); if (V) await V.land(f.p); else await pause(200); }
+      else if (f.t === 'move') {
+        doing = who(f.p) + ' se mueve'; render(); let i = shown[f.p], k = 0; const d = ((f.back ? i - f.to : f.to - i) + E.N) % E.N, ms = Math.max(48, Math.min(150, 1500 / (d || 1)));
+        while (i !== f.to && ok() && k++ < E.N) { i = (i + (f.back ? -1 : 1) + E.N) % E.N; if (V) await V.step(f.p, i, ms, far); else await pause(125); if (!ok()) return; shown[f.p] = i; if (V) { if (i === 0 && !f.back) V.label(f.p, '+' + eur(E.CFG.salary), '#7dffb0'); } else pawns(); }
+        if (V && ok()) await V.land(f.p);
+      } else if (f.t === 'card' && V) { doing = (f.deck === 'burofax' ? 'Burofax' : 'Pelotazo') + ' para ' + who(f.p); render(); await V.card(f.deck, f.x); }
+      else if (f.t === 'pay' && V) { doing = who(f.from) + ' paga ' + eur(f.n); render(); await V.pay(f.from, f.to, f.n); }
+    }
+    if (!ok()) return; G.players.forEach(p => { if (shown[p.id] === undefined) shown[p.id] = p.pos; }); g.players.forEach(p => { shown[p.id] = p.pos; });
+    if (V) { doing = 'Cambios en el tablero'; await V.sync(g, shown, true); if (ok() && g.status === 'fin') V.party(g.winner); }
   }
-  if (my !== net) return; busy = false; G.players.forEach(p => { shown[p.id] = p.pos; }); render();
+  if (!ok()) return; busy = false; G.players.forEach(p => { shown[p.id] = p.pos; }); render();
 }
 
 /* ---------- Sala ---------- */
@@ -124,6 +140,7 @@ const xy = i => i <= 6 ? [i, 0] : i <= 18 ? [6, i - 6] : i <= 24 ? [24 - i, 12] 
 $('cells').innerHTML = E.BOARD.map((c, i) => { const [x, y] = xy(i); return `<button class="cell" data-cell="${i}" style="grid-area:${y + 1}/${x + 1};--g:${color(c)}"></button>`; }).join('');
 const cellEls = [...document.querySelectorAll('.cell')];
 function cells() {
+  if (V) return V.setPick(!busy && E.phase(G) === 'huelga' && E.actor(G) === S.me ? E.strikable(G, S.me) : []);
   E.BOARD.forEach((c, i) => {
     const q = G.props[i], corner = [0, 6, 18, 24].includes(i), o = q && P(q.o), name = SHORT[i] || c.name;
     const pick = !busy && E.phase(G) === 'huelga' && E.actor(G) === S.me && E.strikable(G, S.me).includes(i);
@@ -134,6 +151,7 @@ function cells() {
   });
 }
 function pawns() {
+  if (V) return busy || V.setActive(E.actor(G));
   const box = $('pawns'), by = {}, act = E.actor(G);
   G.players.forEach(p => { if (!p.out) (by[shown[p.id]] ||= []).push(p.id); });
   G.players.forEach(p => {
@@ -151,7 +169,7 @@ function center() {
   const ph = E.phase(G), act = E.actor(G), mine = act === S.me, p = P(act), i = me(); let h = '', a = '';
   if (ph === 'fin' && G.status === 'fin') {
     const w = P(G.winner); h = `<h3>${w.id === S.me ? '¡Ganas!' : 'Gana ' + esc(w.name)}</h3><p>${w.id === S.me ? 'Madrid es tuyo. Ahora, a ver quién paga el alquiler.' : 'Se queda con las llaves de medio Madrid.'}</p>`; a = '<button class="leave">Volver al inicio</button>';
-  } else if (busy) h = `<h3>${esc(E.phase(G) && G.players[G.turn].name)} se mueve…</h3>`;
+  } else if (busy) h = `<h3>${esc(doing || 'Un momento')}…</h3>`;
   else if (ph === 'subasta') {
     const u = G.auction, c = E.BOARD[u.prop], nx = u.bid || 0, min = u.bid ? u.bid + E.CFG.step : E.CFG.minBid;
     h = `<h3>Subasta: ${c.name}</h3><p>Precio normal: ${eur(c.price)}</p><p>${u.high ? `Gana ${esc(P(u.high).name)} con ${eur(u.bid)}` : 'Aún no hay pujas'}</p><p>${mine ? 'Te toca pujar' : 'Decide ' + esc(p.name)}</p>`;
@@ -164,17 +182,22 @@ function center() {
     h = `<h3>${p.jail ? 'Estás en el juzgado' : G.again ? 'Dobles: tiras otra vez' : 'Es tu turno'}</h3>` + (p.jail ? `<p>Saca dobles para salir (intento ${p.jail} de 3).</p>` : '');
     a = b('Tirar los dados', { t: 'tirar' }, 'sun') + (p.jail ? b('Pagar ' + eur(E.CFG.fine), { t: 'fianza' }, '', p.cash < E.CFG.fine) + (p.cards.length ? b('Usar mi carta', { t: 'carta' }) : '') : '');
   } else if (ph === 'comprar') { const c = E.BOARD[p.pos]; h = `<h3>${c.name} está libre</h3><p>${c.g ? E.GROUPS[c.g].name + '. ' : ''}Alquiler ${c.rent ? 'inicial de ' + eur(c.rent[0]) : 'según lo que reúnas'}.</p>`; a = b('Comprar por ' + eur(c.price), { t: 'comprar' }, 'sun', p.cash < c.price) + b('Sacar a subasta', { t: 'subastar' }); }
-  else if (ph === 'huelga') h = '<h3>Los vecinos te escuchan</h3><p>Toca en el tablero un bien de un rival (borde azul). El próximo que caiga allí no pagará.</p>';
+  else if (ph === 'huelga') h = '<h3>Los vecinos te escuchan</h3><p>Toca en el tablero un bien de un rival (en azul). El próximo que caiga allí no pagará.</p>';
   else if (ph === 'fin') { h = '<h3>¿Algo más?</h3><p>Puedes construir, hipotecar o negociar antes de terminar.</p>'; a = b('Terminar turno', { t: 'fin' }, 'sun'); }
   const card = !busy && G.card ? `<div class="card ${G.card.deck}"><b>${G.card.deck === 'burofax' ? 'Burofax' : 'Pelotazo'} para ${esc(P(G.card.p).name)}</b>${esc(G.card.x)}</div>` : '';
   const rolled = G.fx.some(f => f.t === 'dice') && lastDice !== G.seq; if (rolled) lastDice = G.seq;
   const t = G.trades.find(x => x.to === S.me);
-  const html = `<div>${card || `<div class="logo">${logo.x || ''}</div>`}<div class="brand">Buitrelandia</div></div><div>${G.dice ? `<div class="dice">${G.dice.map(die).join('')}</div>` : ''}<div class="feed">${busy ? '' : G.log.slice(-3).reverse().map(x => `<span>${esc(x.length > 80 ? x.slice(0, 78) + '…' : x)}</span>`).join('')}</div></div><div>${h}</div><div class="acts">${t && !busy && G.status === 'playing' ? `<button class="ghost" data-tabgo="tratos">Tienes un trato de ${esc(P(t.from).name)}</button>` : ''}${a}<div class="cashme">${eur(i.cash)}</div></div>`;
+  const feed = busy || G.status === 'fin' ? '' : `<div class="feed">${G.log.slice(mine ? -1 : -2).reverse().map(x => `<span>${esc(x.length > 90 ? x.slice(0, 88) + '…' : x)}</span>`).join('')}</div>`;
+  const tr = t && !busy && G.status === 'playing' ? `<button class="ghost" data-tabgo="tratos">Tienes un trato de ${esc(P(t.from).name)}</button>` : '';
+  const html = V ? `<div class="hh">${h}</div>${mine && !busy ? card : ''}${card && mine ? '' : feed}${tr || a ? `<div class="acts">${tr}${a}</div>` : ''}` : `<div>${card || `<div class="logo">${logo.x || ''}</div>`}<div class="brand">Buitrelandia</div></div><div>${G.dice ? `<div class="dice">${G.dice.map(die).join('')}</div>` : ''}<div class="feed">${busy ? '' : G.log.slice(-3).reverse().map(x => `<span>${esc(x.length > 80 ? x.slice(0, 78) + '…' : x)}</span>`).join('')}</div></div><div>${h}</div><div class="acts">${t && !busy && G.status === 'playing' ? `<button class="ghost" data-tabgo="tratos">Tienes un trato de ${esc(P(t.from).name)}</button>` : ''}${a}<div class="cashme">${eur(i.cash)}</div></div>`;
   if (center.h !== html) { center.h = html; $('center').innerHTML = html; }
-  if (rolled) $('center').querySelector('.dice').classList.add('roll');
+  if (rolled && !V) $('center').querySelector('.dice').classList.add('roll');
 }
+const short = n => n >= 1e6 ? (Math.floor(n / 1e4) / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 }) + ' M€' : Math.floor(n / K) + ' mil €';
 function players() {
-  const act = E.actor(G);
+  const act = E.actor(G), mineFirst = [...G.players].sort((x, y) => (y.id === S.me) - (x.id === S.me));
+  const sh = !V ? '' : mineFirst.map(p => `<button class="chip${p.id === act ? ' on' : ''}${p.out ? ' out' : ''}" data-who="${p.id}" style="--c:${V.col[G.players.indexOf(p)]}" aria-label="${esc(p.name)}, ${eur(p.cash)}">${tk(p.token)}<span><b>${p.id === S.me ? 'Tú' : esc(p.name)}</b><i>${p.out ? 'Quiebra' : p.id === S.me ? eur(p.cash) : short(p.cash)}</i></span></button>`).join('');
+  if (players.h !== sh) { const k = $('strip').scrollLeft; $('strip').innerHTML = players.h = sh; $('strip').scrollLeft = k; }
   $('players').innerHTML = G.players.map(p => { const n = E.owns(G, p.id).length, off = !p.bot && !S.online.includes(p.id), why = p.out ? 'En quiebra' : [n + (n === 1 ? ' propiedad' : ' propiedades'), p.jail ? 'en el juzgado' : '', p.auto ? 'juega un bot' : off ? 'desconectado' : ''].filter(Boolean).join(', ');
     return `<div class="pl ${p.id === act ? 'on' : ''} ${p.out ? 'out' : ''}">${tk(p.token)}<div><b>${esc(p.name)}${p.id === S.me ? ' (tú)' : ''}</b><small>${why}</small></div>${off && !p.auto && !p.out && G.status === 'playing' ? `<button data-swap="${p.id}">Poner bot</button>` : ''}<span class="mo">${eur(p.cash)}</span></div>`; }).join('');
 }
@@ -187,10 +210,10 @@ function panel() {
   if (tab === 'bienes') { const m = E.owns(G, S.me); h = (m.length ? m.sort((x, y) => x - y).map(chip).join('') : '<p>Todavía no tienes nada. Compra donde caigas.</p>') + (me().cards.length ? `<p>⚖️ Cartas para salir del juzgado: ${me().cards.length}</p>` : '') + `<p>Quedan ${G.houses} casas y ${G.hotels} hoteles por construir.${G.opts.rounds ? ` Ronda ${G.round} de ${G.opts.rounds}.` : ` Ronda ${G.round}.`}</p>`; }
   if (tab === 'tratos') h = (G.status === 'playing' && !me().out ? '<button class="big" data-newtrade>Proponer un trato</button>' : '') + '<div style="height:10px"></div>' + (G.trades.map(t => `<div class="tr"><p><b>${esc(P(t.from).name)}</b> da: ${sideTxt(t.give)}</p><p><b>${esc(P(t.to).name)}</b> da: ${sideTxt(t.get)}</p>${t.to === S.me ? `<div class="row">${b('Aceptar', { t: 'aceptar', id: t.id }, 'sun')}${b('Rechazar', { t: 'rechazar', id: t.id })}</div>` : t.from === S.me ? b('Retirar oferta', { t: 'rechazar', id: t.id }, 'ghost') : ''}</div>`).join('') || '<p>No hay tratos sobre la mesa.</p>');
   if (tab === 'registro') h = G.log.slice().reverse().map(x => `<p>${esc(x)}</p>`).join('');
-  if (tab === 'chat') { unread = 0; h = S.chat.map(c => `<p><b>${esc(c.n)}:</b> ${esc(c.x)}</p>`).join('') || '<p>Nadie ha dicho nada todavía.</p>'; }
+  if (tab === 'chat') { if (!V || menu || innerWidth >= 900) unread = 0; h = S.chat.map(c => `<p><b>${esc(c.n)}:</b> ${esc(c.x)}</p>`).join('') || '<p>Nadie ha dicho nada todavía.</p>'; }
   if (panel.h !== h) { panel.h = h; $('panel').innerHTML = h; if (tab === 'chat') $('panel').scrollTop = 1e6; }
 }
-function render() { cells(); pawns(); center(); players(); panel(); if ($('dlg').open && $('dlg').dataset.cell) deed(+$('dlg').dataset.cell); }
+function render() { if (!G || G.status === 'lobby') return; cells(); pawns(); center(); players(); panel(); if ($('dlg').open && $('dlg').dataset.cell) deed(+$('dlg').dataset.cell); }
 
 /* ---------- Diálogos ---------- */
 function dlg(h, cell) { const d = $('dlg'); d.dataset.cell = cell ?? ''; if (dlg.h !== h || !d.open) d.innerHTML = dlg.h = h; if (!d.open) d.showModal(); }
@@ -222,14 +245,40 @@ function trade(to) {
 }
 $('rules').onclick = () => dlg(`<h2>Cómo se juega</h2><ul><li>Gana quien arruina a los demás o, con límite de rondas, quien acaba con más patrimonio.</li><li>Empiezas con ${eur(E.CFG.start)} y cobras ${eur(E.CFG.salary)} por vuelta.</li><li>Si caes en algo libre, lo compras o sale a subasta para todos.</li><li>Con el grupo completo cobras el doble y puedes construir, siempre de forma equilibrada: hasta 4 casas y luego hotel.</li><li>Solo hay ${E.CFG.houses} casas y ${E.CFG.hotels} hoteles. Si se acaban, no se construye.</li><li>Los edificios se venden a mitad de precio. Hipotecar te da la mitad del valor; levantarla cuesta un 10 % más.</li><li>Con dobles repites. Al tercer doble seguido vas al juzgado.</li><li>Del juzgado sales con dobles, pagando ${eur(E.CFG.fine)} o con una carta. Al tercer intento pagas sí o sí.</li><li>En la Asamblea vecinal montas una huelga de alquileres en un bien de un rival.</li><li>Puedes proponer tratos en cualquier momento, salvo durante una subasta.</li></ul><div class="acts"><button data-close>Entendido</button></div>`);
 
+/* ---------- Tablero 3D ---------- */
+const HORAS = { auto: ['🕒', 'Automático: según la hora de Madrid'], dia: ['☀️', 'Siempre de día'], noche: ['🌙', 'Siempre de noche'] };
+function hourBtn() { const h = ls.get('hora', 'auto'), x = document.querySelector('[data-tool=hora]'); x.textContent = HORAS[h][0]; x.setAttribute('aria-label', 'Luz del tablero. ' + HORAS[h][1]); }
+function drawer(on) { menu = on; document.body.classList.toggle('menu', on); if (on && G) panel(); }
+function flat() { if (V) V.flush(); V = null; document.body.classList.remove('g3'); $('stage').hidden = true; center.h = null; if (G) render(); }
+function space() { // hueco que dejan libre los paneles: ahí se encuadra el tablero
+  if (!V || $('stage').hidden) return; const s = $('stage').getBoundingClientRect(); let y0 = 0, y1 = s.height;
+  if (!$('game').hidden) { y0 = $('strip').getBoundingClientRect().bottom + 4; y1 = Math.min(y1, $('center').getBoundingClientRect().top - 6); } else y1 = s.height * .55; V.setFree({ x: 0, y: y0, w: s.width, h: y1 - y0 });
+}
+async function boot3d() {
+  if (LOCAL_ONLY || ls.get('plano', false)) return;
+  try {
+    const x = document.createElement('canvas'); if (!x.getContext('webgl2')) return; const m = await import('./tablero3d.js');
+    await Promise.race([Promise.all(['400 40px Bungee', '700 40px "Barlow Semi Condensed"'].map(f => document.fonts.load(f))), pause(2500)]).catch(() => {});
+    $('stage').hidden = false; document.body.classList.add('g3');
+    const v = m.createBoard($('stage'), { emoji: Object.fromEntries(Object.entries(TOK).map(([k, a]) => [k, k === 'buitre' ? '🦅' : a[0]])), hour: ls.get('hora', 'auto'), onCell: i => { if (G && G.status !== 'lobby') deed(i); }, onFail: () => { flat(); say('El 3D ha fallado en este dispositivo. Sigues con el tablero plano.'); } });
+    v.col = m.PCOL; V = v; window.Tablero = v; center.h = null; new ResizeObserver(space).observe($('center')); new MutationObserver(space).observe($('game'), { attributes: true }); addEventListener('resize', space);
+    if (G && G.status !== 'lobby') { v.sync(G, shown, false).then(resume); render(); } space();
+  } catch (e) { console.warn(e); flat(); }
+}
+
 /* ---------- Toques ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) { if (e.target === $('dlg')) $('dlg').close(); return; } const d = t.dataset;
-  if (d.act) { const a = JSON.parse(d.act); if (a.t === 'huelga') $('dlg').close(); send(a); }
+  if (d.tool === 'menu') drawer(!menu);
+  else if (d.tool === 'vista' && V) { if (V.isWide()) V.follow(shown[S.me], 8.4); else V.wide(); }
+  else if (d.tool === 'hora' && V) { const l = Object.keys(HORAS), h = l[(l.indexOf(ls.get('hora', 'auto')) + 1) % 3]; ls.set('hora', h); hourBtn(); V.setHour(h); say(HORAS[h][1] + '.'); }
+  else if (d.tool === 'plano') { ls.set('plano', !!V); location.reload(); }
+  else if (d.who && V) { if (!P(d.who).out) V.follow(shown[d.who], 8.4); }
+  else if (d.act) { const a = JSON.parse(d.act); if (a.t === 'huelga' || (V && ['construir', 'vender', 'vendergrupo'].includes(a.t))) { if ($('dlg').open) $('dlg').close(); drawer(false); } send(a); }
   else if (d.cell !== undefined) deed(+d.cell);
   else if (d.close !== undefined) $('dlg').close();
   else if (d.tab) { tab = d.tab; panel(); }
-  else if (d.tabgo) { tab = d.tabgo; panel(); $('tabs').scrollIntoView({ behavior: 'smooth' }); }
+  else if (d.tabgo) { tab = d.tabgo; panel(); if (V) drawer(true); else $('tabs').scrollIntoView({ behavior: 'smooth' }); }
   else if (d.newtrade !== undefined) trade();
   else if (d.quiebra !== undefined) dlg('<h2>¿Seguro?</h2><p>Lo pierdes todo y quedas fuera de la partida. No se puede deshacer.</p><div class="acts"><button data-quiebraok>Sí, me declaro en quiebra</button><button class="ghost" data-close>Seguir intentándolo</button></div>');
   else if (d.quiebraok !== undefined) { $('dlg').close(); send({ t: 'quiebra' }); }
@@ -245,6 +294,7 @@ $('lopts').onchange = e => { if (e.target.id === 'rnd') send({ t: 'rondas', n: +
 $('chatf').onsubmit = async e => { e.preventDefault(); const x = $('chatx').value.trim(); if (!x) return; try { await net.chat(x); $('chatx').value = ''; } catch (y) { say(y.message); } };
 
 /* ---------- Arranque: enlace de invitación (#ABCDE) o personal (#ABCDE.clave) ---------- */
+document.querySelector('[data-tool=plano]').textContent = ls.get('plano', false) ? 'Tablero 3D' : 'Tablero plano'; hourBtn(); boot3d();
 logo().then(() => { if (G && G.status !== 'lobby') center(); }); home();
 function fromHash() {
   const m = !LOCAL_ONLY && location.hash.match(/^#([A-Za-z2-9]{5})(?:\.([\w-]{20,}))?$/); if (!m) return; const code = m[1].toUpperCase(), old = ls.get('salas', []).find(x => x.code === code);
