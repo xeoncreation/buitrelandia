@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Buitrelandia</title>
+<meta name="claude:search" content="Juego de mesa satírico de compraventa de barrios de Madrid. Eres un fondo buitre: compras, construyes, subastas y negocias hasta arruinar a los rivales. Tablero vertical amarillo y granate con toldos de colores, para jugar por turnos contra bots u online.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#4a1a33">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="logo.svg"><link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main id="home" class="screen">
+  <header class="hero"><div class="logo" data-logo></div><h1>Buitrelandia</h1><p>Compra Madrid barrio a barrio. Arruina a tus amigos. Con corbata.</p></header>
+  <section class="sheet">
+    <div id="saved"></div>
+    <label for="name">Tu nombre</label><input id="name" maxlength="14" autocomplete="nickname" placeholder="Ej.: Carlos">
+    <span class="lab" id="tl">Tu ficha</span><div id="tokens" class="tokens" role="group" aria-labelledby="tl"></div>
+    <div class="net"><button class="big" id="create">Crear sala online</button>
+      <form id="joinf"><label for="code">¿Te han pasado un código?</label><div class="row"><input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="ABCDE"><button>Unirme</button></div></form></div>
+    <span class="lab">Practicar contra bots</span><div class="row" id="bots"></div>
+  </section>
+</main>
+<main id="lobby" class="screen" hidden>
+  <header class="hero small"><div class="logo" data-logo></div><h2>Sala de espera</h2></header>
+  <section class="sheet"><p class="mid">Pasa este código a tus amigos</p><output id="lcode"></output>
+    <div class="row"><button id="share">Compartir enlace</button><button class="ghost" id="mylink">Mi enlace personal</button></div>
+    <ul id="lplayers"></ul><div id="lopts"></div><button class="ghost leave">Volver al inicio</button></section>
+</main>
+<main id="game" hidden>
+  <div class="boardwrap"><div id="board"><div id="cells"></div><div id="center" aria-live="polite"></div><div id="pawns"></div></div></div>
+  <aside><div id="players"></div>
+    <nav id="tabs"><button data-tab="bienes">Mis bienes</button><button data-tab="tratos">Tratos</button><button data-tab="registro">Registro</button><button data-tab="chat">Chat</button></nav>
+    <div id="panel"></div><form id="chatf" hidden><input id="chatx" maxlength="200" placeholder="Escribe un mensaje" aria-label="Mensaje" autocomplete="off"><button>Enviar</button></form>
+    <footer><button class="ghost" id="rules">Reglas</button><button class="ghost" id="mylink2">Mi enlace</button><button class="ghost leave">Salir</button></footer></aside>
+</main>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="engine.js"></script><script src="app.js"></script>
+</body></html>

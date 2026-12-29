@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Buitre con corbata sobre un edificio en venta">
+<rect width="240" height="240" rx="52" fill="#ffcb2e"/><circle cx="172" cy="74" r="44" fill="#ff8a3c"/>
+<path d="M0 196h26v-30h22v18h20v56H0zM176 240v-62h20v-22h24v84z" fill="#e2a514"/>
+<g fill="#7a2f4b"><path d="M58 240v-62h124v62z"/><path d="M50 170h140v13H50z" fill="#592038"/></g>
+<g fill="#ffcb2e"><path d="M68 192h15v18H68zM157 192h15v18h-15zM68 219h15v21H68zM157 219h15v21h-15z"/></g>
+<g transform="rotate(-4 120 210)"><rect x="89" y="191" width="62" height="38" rx="4" fill="#fff8ea"/><path d="M97 201h46M97 210h34M97 219h40" stroke="#e8402f" stroke-width="5" stroke-linecap="round"/></g>
+<path d="M103 170v-14m-7 14 7-9 8 9M137 170v-14m-8 14 8-9 7 9" stroke="#f08a5d" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M68 156C46 118 58 70 98 62c30-6 66 10 74 44 6 24-2 44-12 58-12-10-18-8-26-2-10 6-20 6-30 0-14-8-22-8-36-6z" fill="#33203b"/>
+<path d="M70 150c-12-28-6-58 16-72-6 26 2 50 20 74-12-6-22-6-36-2zM164 158c10-20 12-40 0-60 0 22-8 40-22 56 8-2 14 0 22 4z" fill="#4c3157"/>
+<path d="M92 84c4-16 22-24 40-20 14 2 24 10 26 22-10-4-14 6-24 2-8 8-16 0-24 6-6-8-12-2-18-10z" fill="#fff8ea"/>
+<path d="M112 74c-4-20-2-42 20-46 20-4 34 8 34 24 0 14-10 20-22 20 0 6 0 8 2 10-10 6-26 4-34-8z" fill="#f49a86"/>
+<path d="M160 40c18-2 32 8 30 28-6-8-14-8-28-6-6-6-8-16-2-22z" fill="#ffe7b0"/><path d="M190 68c-6-8-14-8-28-6l-2-6c12-2 24 0 30 12z" fill="#e5a63a"/>
+<circle cx="146" cy="44" r="8" fill="#fff"/><circle cx="148" cy="45" r="4" fill="#1f1226"/><path d="M134 34l22 5" stroke="#33203b" stroke-width="5" stroke-linecap="round"/>
+<path d="M118 92l10-5 10 5-6 9 8 34-12 13-12-13 8-34z" fill="#e8402f"/><path d="M121 118l15 8M119 129l16 8" stroke="#ffcb2e" stroke-width="3"/>
+</svg>

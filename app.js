@@ -1,0 +1,254 @@
+/* Buitrelandia - interfaz. Licencia MIT. */
+(() => {
+'use strict';
+const E = window.Engine, $ = id => document.getElementById(id), K = 1000, eur = E.eur;
+const LOCAL_ONLY = !!window.BUITRE_LOCAL;
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem('buitre-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('buitre-' + k, JSON.stringify(v)); } catch {} } };
+const VULT = '<svg viewBox="88 20 108 100" aria-hidden="true"><path d="M92 120c-2-30 12-50 40-54 20 0 34 24 32 54z" fill="#33203b"/><path d="M92 86c4-16 22-24 40-20 14 2 24 10 26 22-10-4-14 6-24 2-8 8-16 0-24 6-6-8-12-2-18-10z" fill="#e9d6b4"/><path d="M112 74c-4-20-2-42 20-46 20-4 34 8 34 24 0 14-10 20-22 20 0 6 0 8 2 10-10 6-26 4-34-8z" fill="#f49a86"/><path d="M160 40c18-2 32 8 30 28-6-8-14-8-28-6-6-6-8-16-2-22z" fill="#e5a63a"/><circle cx="146" cy="44" r="8" fill="#fff"/><circle cx="148" cy="45" r="4.5" fill="#1f1226"/></svg>';
+const TOK = { caca: ['💩', 'Caca'], derretido: ['🫠', 'Cara derretida'], buitre: [VULT, 'Buitre'], corazon: ['❤️', 'Corazón'], rata: ['🐀', 'Rata'], pasta: ['🤑', 'Cara de dinero'], maleta: ['🧳', 'Maleta'], grua: ['🏗️', 'Grúa'] };
+const tk = t => `<span class="tk" title="${TOK[t][1]}">${TOK[t][0]}</span>`;
+const ICON = { nudo: '🚇', burofax: '📨', pelotazo: '💥', pago: '🧾', salida: '💶', juzgado: '⚖️', asamblea: '📣', inspeccion: '🔎' };
+const SHORT = { 14: 'Avda. América', 9: 'Portal anuncios', 27: 'Pisos por noches', 0: 'Ronda de inversión', 18: 'Asamblea vecinal' };
+const color = c => c.g ? E.GROUPS[c.g].color : c.t === 'nudo' ? '#5b6478' : '#b07a10';
+
+let S = null, G = null, net = null, shown = {}, seen = -1, busy = false, moves = [], tab = 'bienes', lastDice = -1, unread = 0, chatN = 0;
+let sel = ls.get('ficha', 'caca');
+const say = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => t.classList.remove('on'), 3200); };
+const P = id => G.players.find(p => p.id === id), me = () => P(S.me);
+const show = id => ['home', 'lobby', 'game'].forEach(x => { $(x).hidden = x !== id; });
+async function copy(x, m) { try { await navigator.clipboard.writeText(x); say(m); } catch { dlg(`<h2>Copia el enlace</h2><input readonly value="${esc(x)}"><div class="acts"><button data-close>Cerrar</button></div>`); } }
+document.querySelectorAll('[data-logo]').forEach(async e => { e.innerHTML = await logo(); });
+async function logo() { if (!logo.x) logo.x = window.BUITRE_LOGO || await fetch('logo.svg').then(r => r.text()).catch(() => ''); return logo.x; }
+
+/* ---------- Conexión ---------- */
+async function post(u, b) {
+  let r; try { r = await fetch('/api/' + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(75000) }); } catch { throw new Error('Sin conexión con el servidor. Prueba otra vez.'); }
+  const j = await r.json().catch(() => ({ error: 'El servidor no responde bien.' })); if (!r.ok) throw new Error(j.error); return j;
+}
+function Online(cred) {
+  let stop = false, ac, last = 0, watch;
+  async function loop() {
+    while (!stop) {
+      ac = new AbortController();
+      try {
+        const r = await fetch('/api/eventos', { headers: { 'x-sala': cred.code, 'x-clave': cred.key }, signal: ac.signal, cache: 'no-store' });
+        if (r.status === 403 || r.status === 404) { const j = await r.json(); ls.set('salas', ls.get('salas', []).filter(x => x.code !== cred.code)); if (!stop) { leave(); say(j.error); } return; }
+        if (!r.ok) throw 0;
+        last = Date.now(); let b = ''; const rd = r.body.getReader(), d = new TextDecoder();
+        for (;;) { const { done, value } = await rd.read(); if (done) break; last = Date.now(); b += d.decode(value, { stream: true }); let i; while ((i = b.indexOf('\n\n')) >= 0) { const m = b.slice(0, i); b = b.slice(i + 2); if (m.startsWith('data: ') && !stop) receive(JSON.parse(m.slice(6))); } }
+      } catch {}
+      if (!stop) { if (S) say('Reconectando…'); await new Promise(r => setTimeout(r, 1500)); }
+    }
+  }
+  const wake = () => { if (!document.hidden && Date.now() - last > 30000) ac.abort(); };
+  document.addEventListener('visibilitychange', wake); watch = setInterval(wake, 10000);
+  const awake = setInterval(() => { if (!document.hidden) fetch('/salud', { cache: 'no-store' }).catch(() => {}); }, 240000); // evita que el alojamiento gratuito se duerma a mitad de partida
+  loop();
+  return { cred, send: a => post('jugar', { ...cred, a }), chat: x => post('chat', { ...cred, x }), swap: id => post('sustituir', { ...cred, id }), close() { stop = true; ac.abort(); clearInterval(watch); clearInterval(awake); document.removeEventListener('visibilitychange', wake); } };
+}
+function Local(game, id) {
+  let timer, off = false;
+  const push = () => { ls.set('local', { game, id }); receive({ me: id, game: E.view(structuredClone(game)), chat: [], online: game.players.map(p => p.id) }); next(); };
+  const next = () => { clearTimeout(timer); if (!off && E.bot(game, () => .99)) timer = setTimeout(() => { if (busy) return next(); const m = E.bot(game); if (m) { E.act(game, m.id, m.a); push(); } }, 900); };
+  setTimeout(push);
+  return { local: true, send: async a => { const c = structuredClone(game); E.act(c, id, a); game = c; push(); }, close() { off = true; clearTimeout(timer); } };
+}
+async function send(a) { if (send.on) return; send.on = true; try { await net.send(a); } catch (e) { say(e.message); } finally { send.on = false; } }
+function enter(cred) {
+  const l = ls.get('salas', []).filter(x => x.code !== cred.code); l.unshift(cred); ls.set('salas', l.slice(0, 8));
+  reset(); net = Online(cred); try { history.replaceState(null, '', '#' + cred.code); } catch {}
+}
+function reset() { if (net) net.close(); net = null; S = G = null; shown = {}; seen = -1; moves = []; busy = false; lastDice = -1; chatN = unread = 0; }
+function leave() { reset(); if ($('dlg').open) $('dlg').close(); try { history.replaceState(null, '', '#'); } catch {} home(); }
+
+/* ---------- Inicio ---------- */
+function home() {
+  show('home'); if (!$('name').value) $('name').value = ls.get('nombre', '');
+  $('tokens').innerHTML = E.TOKENS.map(t => `<button type="button" data-tok="${t}" aria-label="${TOK[t][1]}" aria-pressed="${t === sel}">${tk(t)}</button>`).join('');
+  $('bots').innerHTML = [1, 3, 5, 7].map(n => `<button class="sun" data-bots="${n}">${n} ${n > 1 ? 'bots' : 'bot'}</button>`).join('');
+  document.querySelector('.net').hidden = LOCAL_ONLY;
+  const l = LOCAL_ONLY ? [] : ls.get('salas', []), loc = ls.get('local', null);
+  $('saved').innerHTML = l.map((x, i) => `<button data-resume="${i}">Seguir en la sala ${esc(x.code)} como ${esc(x.name)}</button>`).join('') + (loc && loc.game.status === 'playing' ? `<button data-local>Seguir la partida contra bots (ronda ${+loc.game.round})</button>` : '');
+}
+const myName = () => { const n = $('name').value.trim(); if (!n) { $('name').focus(); throw new Error('Escribe tu nombre primero.'); } ls.set('nombre', n); ls.set('ficha', sel); return n; };
+async function go(btn, f) { btn.disabled = true; const t = btn.textContent, w = setTimeout(() => { btn.textContent = 'Despertando al servidor…'; }, 2500); try { await f(); } catch (e) { say(e.message); } clearTimeout(w); btn.textContent = t; btn.disabled = false; }
+$('create').onclick = e => go(e.target, async () => { const name = myName(); enter({ ...await post('crear', { name, token: sel }), name }); });
+$('joinf').onsubmit = e => { e.preventDefault(); go(e.submitter || e.target.querySelector('button'), async () => { const name = myName(), code = $('code').value.trim().toUpperCase(); if (code.length !== 5) throw new Error('El código tiene 5 caracteres.'); enter({ ...await post('unirse', { code, name, token: sel }), name }); }); };
+function practice(n) {
+  const g = E.create('LOCAL'), p = E.addPlayer(g, myName(), sel); for (let i = 0; i < n; i++) E.act(g, p.id, { t: 'bot' }); E.act(g, p.id, { t: 'empezar' });
+  reset(); net = Local(g, p.id);
+}
+
+/* ---------- Estado que llega ---------- */
+function receive(m) {
+  const first = !S; S = m; G = m.game;
+  if (!G.players.some(p => p.id === S.me)) { leave(); return say('Has salido de la sala.'); }
+  if (S.chat.length && (S.chat.at(-1).at !== chatN)) { if (!first && tab !== 'chat') unread++; chatN = S.chat.at(-1).at; }
+  if (G.status === 'lobby') { show('lobby'); return lobby(); }
+  if ($('game').hidden) { show('game'); window.scrollTo(0, 0); }
+  if (first) { seen = G.seq; G.players.forEach(p => { shown[p.id] = p.pos; }); }
+  else if (G.seq > seen) {
+    seen = G.seq;
+    for (const f of G.fx) if (f.t === 'move' || f.t === 'jail') moves.push(f);
+    G.players.forEach(p => { if (shown[p.id] === undefined) shown[p.id] = p.pos; });
+    if (moves.length && !busy) animate();
+  }
+  render();
+}
+async function animate() {
+  busy = true; const slow = !matchMedia('(prefers-reduced-motion:reduce)').matches && !document.hidden, my = net;
+  if (slow) await new Promise(r => setTimeout(r, 450));
+  while (moves.length && my === net) {
+    const f = moves.shift(); if (f.t === 'jail' || !slow) { shown[f.p] = f.t === 'jail' ? E.JAIL : f.to; pawns(); if (slow) await new Promise(r => setTimeout(r, 200)); continue; }
+    let i = shown[f.p]; while (i !== f.to && my === net) { i = (i + (f.back ? -1 : 1) + E.N) % E.N; shown[f.p] = i; pawns(); await new Promise(r => setTimeout(r, 125)); }
+  }
+  if (my !== net) return; busy = false; G.players.forEach(p => { shown[p.id] = p.pos; }); render();
+}
+
+/* ---------- Sala ---------- */
+function lobby() {
+  const host = G.host === S.me; $('lcode').textContent = G.code;
+  $('lplayers').innerHTML = G.players.map(p => `<li>${tk(p.token)}<span>${esc(p.name)}${p.id === S.me ? ' (tú)' : p.bot ? ' (bot)' : S.online.includes(p.id) ? '' : ' (desconectado)'}</span>${host && p.id !== S.me ? `<button class="ghost" data-act='${JSON.stringify({ t: 'echar', id: p.id })}'>Quitar</button>` : ''}</li>`).join('');
+  $('lopts').innerHTML = `<div class="tokens">${E.TOKENS.map(t => { const o = G.players.find(p => p.token === t); return `<button aria-label="${TOK[t][1]}" aria-pressed="${!!o && o.id === S.me}" ${o && o.id !== S.me ? 'disabled' : ''} data-act='{"t":"ficha","token":"${t}"}'>${tk(t)}</button>`; }).join('')}</div>` + (host
+    ? `<label for="rnd">Duración</label><select id="rnd">${[[0, 'Hasta que solo quede uno'], [15, '15 rondas (corta)'], [25, '25 rondas (media)'], [40, '40 rondas (larga)']].map(([n, x]) => `<option value="${n}" ${G.opts.rounds === n ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <button class="sun" data-act='{"t":"bot"}' ${G.players.length > 7 ? 'disabled' : ''}>Añadir un bot</button><button class="big" data-act='{"t":"empezar"}' ${G.players.length < 2 ? 'disabled' : ''}>Empezar con ${G.players.length} ${G.players.length > 1 ? 'jugadores' : 'jugador'}</button>`
+    : `<p class="mid">Esperando a que ${esc((P(G.host) || { name: 'alguien' }).name)} empiece la partida.</p>`);
+}
+const link = () => location.origin + location.pathname + '#' + G.code;
+$('share').onclick = async () => { if (navigator.share) { try { await navigator.share({ title: 'Buitrelandia', text: 'Entra en mi partida de Buitrelandia. Código: ' + G.code, url: link() }); } catch {} } else copy(link(), 'Enlace copiado.'); };
+$('mylink').onclick = $('mylink2').onclick = () => { if (net.local) return say('En las partidas contra bots no hay enlace: se guardan en este dispositivo.'); dlg(`<h2>Tu enlace personal</h2><p>Sirve para seguir con tu ficha desde otro móvil u ordenador. No lo compartas: quien lo tenga juega por ti.</p><div class="acts"><button data-mine>Copiar mi enlace</button><button class="ghost" data-close>Cerrar</button></div>`); };
+
+/* ---------- Tablero ---------- */
+const xy = i => i <= 6 ? [i, 0] : i <= 18 ? [6, i - 6] : i <= 24 ? [24 - i, 12] : [0, 36 - i];
+$('cells').innerHTML = E.BOARD.map((c, i) => { const [x, y] = xy(i); return `<button class="cell" data-cell="${i}" style="grid-area:${y + 1}/${x + 1};--g:${color(c)}"></button>`; }).join('');
+const cellEls = [...document.querySelectorAll('.cell')];
+function cells() {
+  E.BOARD.forEach((c, i) => {
+    const q = G.props[i], corner = [0, 6, 18, 24].includes(i), o = q && P(q.o), name = SHORT[i] || c.name;
+    const pick = !busy && E.phase(G) === 'huelga' && E.actor(G) === S.me && E.strikable(G, S.me).includes(i);
+    const h = `${c.price ? '<span class="aw"></span>' : ''}${c.t === 'barrio' ? '' : `<span class="ic">${ICON[c.t] || (i === 9 ? '📱' : '🛎️')}</span>`}<span class="${/\S{10}/.test(name) ? 'lg' : ''}">${name}</span>${c.price && !q ? `<span class="pr">${c.price / K} mil €</span>` : c.amount ? `<span class="pr">${c.amount / K} mil €</span>` : ''}${q ? `<span class="own">${tk(o.token)}${q.h === 5 ? '🏨' : q.h ? '🏠' + q.h : ''}</span>` : ''}${G.strikes[i] ? '<span class="stk">📣</span>' : ''}`;
+    const el = cellEls[i]; if (el.h !== h) { el.innerHTML = el.h = h; }
+    el.className = 'cell' + (corner ? ' corner' : c.price ? '' : ' esp') + (q && q.m ? ' mort' : '') + (pick ? ' pick' : '') + (q ? ' has' : '');
+    el.setAttribute('aria-label', c.name + (c.price ? ', ' + eur(c.price) : '') + (o ? ', de ' + o.name : ''));
+  });
+}
+function pawns() {
+  const box = $('pawns'), by = {}, act = E.actor(G);
+  G.players.forEach(p => { if (!p.out) (by[shown[p.id]] ||= []).push(p.id); });
+  G.players.forEach(p => {
+    let el = box.querySelector(`[data-p="${p.id}"]`);
+    if (p.out) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('span'); el.dataset.p = p.id; el.innerHTML = tk(p.token); box.append(el); }
+    const i = shown[p.id], [x, y] = xy(i), l = by[i], k = l.indexOf(p.id), n = l.length, cols = n > 4 ? 3 : 2, dx = n > 1 ? (k % cols - (cols - 1) / 2) * 4.4 : 0, dy = n > 1 ? (Math.floor(k / cols) - (Math.ceil(n / cols) - 1) / 2) * 2.7 : 0;
+    el.className = 'pawn' + (p.id === act ? ' on' : ''); el.style.left = (x + .5) / 7 * 100 + dx + '%'; el.style.top = (y + .55) / 13 * 100 + dy + '%';
+  });
+}
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const die = n => `<div class="die" role="img" aria-label="${n}">${PIPS[n].map(k => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join('')}</div>`;
+const b = (x, a, cls, off) => `<button class="${cls || ''}" ${off ? 'disabled' : ''} data-act='${JSON.stringify(a)}'>${x}</button>`;
+function center() {
+  const ph = E.phase(G), act = E.actor(G), mine = act === S.me, p = P(act), i = me(); let h = '', a = '';
+  if (ph === 'fin' && G.status === 'fin') {
+    const w = P(G.winner); h = `<h3>${w.id === S.me ? '¡Ganas!' : 'Gana ' + esc(w.name)}</h3><p>${w.id === S.me ? 'Madrid es tuyo. Ahora, a ver quién paga el alquiler.' : 'Se queda con las llaves de medio Madrid.'}</p>`; a = '<button class="leave">Volver al inicio</button>';
+  } else if (busy) h = `<h3>${esc(E.phase(G) && G.players[G.turn].name)} se mueve…</h3>`;
+  else if (ph === 'subasta') {
+    const u = G.auction, c = E.BOARD[u.prop], nx = u.bid || 0, min = u.bid ? u.bid + E.CFG.step : E.CFG.minBid;
+    h = `<h3>Subasta: ${c.name}</h3><p>Precio normal: ${eur(c.price)}</p><p>${u.high ? `Gana ${esc(P(u.high).name)} con ${eur(u.bid)}` : 'Aún no hay pujas'}</p><p>${mine ? 'Te toca pujar' : 'Decide ' + esc(p.name)}</p>`;
+    if (mine) a = `<div class="row">${[min, nx + 25 * K, nx + 100 * K].map(n => b(eur(n).replace(' €', '&nbsp;€'), { t: 'pujar', n }, 'sun', n > i.cash)).join('')}</div>` + b('Me retiro', { t: 'pasar' });
+  } else if (ph === 'deuda') {
+    const d = G.debts[0]; h = `<h3>${mine ? 'Te falta dinero' : esc(p.name) + ' no puede pagar'}</h3><p>${mine ? 'Debes' : 'Debe'} ${eur(d.amount)} por ${esc(d.why)}.</p>`;
+    if (mine) { h += '<p>Hipoteca bienes o vende edificios. Se paga solo en cuanto te llegue.</p>'; a = '<button class="sun" data-tabgo="bienes">Ver mis bienes</button><button data-quiebra>Declararme en quiebra</button>'; }
+  } else if (!mine) h = `<h3>Turno de ${esc(p.name)}</h3>${p.bot || p.auto || S.online.includes(p.id) ? '' : '<p>Está desconectado. Puede sustituirle un bot hasta que vuelva: mira la lista de jugadores.</p>'}`;
+  else if (ph === 'tirar') {
+    h = `<h3>${p.jail ? 'Estás en el juzgado' : G.again ? 'Dobles: tiras otra vez' : 'Es tu turno'}</h3>` + (p.jail ? `<p>Saca dobles para salir (intento ${p.jail} de 3).</p>` : '');
+    a = b('Tirar los dados', { t: 'tirar' }, 'sun') + (p.jail ? b('Pagar ' + eur(E.CFG.fine), { t: 'fianza' }, '', p.cash < E.CFG.fine) + (p.cards.length ? b('Usar mi carta', { t: 'carta' }) : '') : '');
+  } else if (ph === 'comprar') { const c = E.BOARD[p.pos]; h = `<h3>${c.name} está libre</h3><p>${c.g ? E.GROUPS[c.g].name + '. ' : ''}Alquiler ${c.rent ? 'inicial de ' + eur(c.rent[0]) : 'según lo que reúnas'}.</p>`; a = b('Comprar por ' + eur(c.price), { t: 'comprar' }, 'sun', p.cash < c.price) + b('Sacar a subasta', { t: 'subastar' }); }
+  else if (ph === 'huelga') h = '<h3>Los vecinos te escuchan</h3><p>Toca en el tablero un bien de un rival (borde azul). El próximo que caiga allí no pagará.</p>';
+  else if (ph === 'fin') { h = '<h3>¿Algo más?</h3><p>Puedes construir, hipotecar o negociar antes de terminar.</p>'; a = b('Terminar turno', { t: 'fin' }, 'sun'); }
+  const card = !busy && G.card ? `<div class="card ${G.card.deck}"><b>${G.card.deck === 'burofax' ? 'Burofax' : 'Pelotazo'} para ${esc(P(G.card.p).name)}</b>${esc(G.card.x)}</div>` : '';
+  const rolled = G.fx.some(f => f.t === 'dice') && lastDice !== G.seq; if (rolled) lastDice = G.seq;
+  const t = G.trades.find(x => x.to === S.me);
+  const html = `<div>${card || `<div class="logo">${logo.x || ''}</div>`}<div class="brand">Buitrelandia</div></div><div>${G.dice ? `<div class="dice">${G.dice.map(die).join('')}</div>` : ''}<div class="feed">${busy ? '' : G.log.slice(-3).reverse().map(x => `<span>${esc(x.length > 80 ? x.slice(0, 78) + '…' : x)}</span>`).join('')}</div></div><div>${h}</div><div class="acts">${t && !busy && G.status === 'playing' ? `<button class="ghost" data-tabgo="tratos">Tienes un trato de ${esc(P(t.from).name)}</button>` : ''}${a}<div class="cashme">${eur(i.cash)}</div></div>`;
+  if (center.h !== html) { center.h = html; $('center').innerHTML = html; }
+  if (rolled) $('center').querySelector('.dice').classList.add('roll');
+}
+function players() {
+  const act = E.actor(G);
+  $('players').innerHTML = G.players.map(p => { const n = E.owns(G, p.id).length, off = !p.bot && !S.online.includes(p.id), why = p.out ? 'En quiebra' : [n + (n === 1 ? ' propiedad' : ' propiedades'), p.jail ? 'en el juzgado' : '', p.auto ? 'juega un bot' : off ? 'desconectado' : ''].filter(Boolean).join(', ');
+    return `<div class="pl ${p.id === act ? 'on' : ''} ${p.out ? 'out' : ''}">${tk(p.token)}<div><b>${esc(p.name)}${p.id === S.me ? ' (tú)' : ''}</b><small>${why}</small></div>${off && !p.auto && !p.out && G.status === 'playing' ? `<button data-swap="${p.id}">Poner bot</button>` : ''}<span class="mo">${eur(p.cash)}</span></div>`; }).join('');
+}
+const chip = i => { const c = E.BOARD[i], q = G.props[i]; return `<button class="pp" data-cell="${i}" style="--g:${color(c)}"><i></i><span>${c.name}</span><span>${q.m ? 'hipotecado' : q.h === 5 ? '🏨' : q.h ? '🏠'.repeat(q.h) : eur(c.price)}</span></button>`; };
+const sideTxt = x => [x.cash ? eur(x.cash) : '', ...x.props.map(i => E.BOARD[i].name + (G.props[i] && G.props[i].m ? ' (hipotecado)' : '')), x.cards ? x.cards + ' carta del juzgado' : ''].filter(Boolean).join(', ') || 'nada';
+function panel() {
+  document.querySelectorAll('#tabs button').forEach(x => { const t = x.dataset.tab, n = t === 'tratos' ? G.trades.filter(y => y.to === S.me).length : t === 'chat' ? unread : 0; x.setAttribute('aria-pressed', t === tab); x.textContent = { bienes: 'Mis bienes', tratos: 'Tratos', registro: 'Registro', chat: 'Chat' }[t] + (n ? ` (${n})` : ''); if (t === 'chat') x.hidden = !!net.local; });
+  $('tabs').style.gridTemplateColumns = `repeat(${net.local ? 3 : 4},1fr)`; $('mylink2').hidden = !!net.local; $('chatf').hidden = tab !== 'chat';
+  let h = '';
+  if (tab === 'bienes') { const m = E.owns(G, S.me); h = (m.length ? m.sort((x, y) => x - y).map(chip).join('') : '<p>Todavía no tienes nada. Compra donde caigas.</p>') + (me().cards.length ? `<p>⚖️ Cartas para salir del juzgado: ${me().cards.length}</p>` : '') + `<p>Quedan ${G.houses} casas y ${G.hotels} hoteles por construir.${G.opts.rounds ? ` Ronda ${G.round} de ${G.opts.rounds}.` : ` Ronda ${G.round}.`}</p>`; }
+  if (tab === 'tratos') h = (G.status === 'playing' && !me().out ? '<button class="big" data-newtrade>Proponer un trato</button>' : '') + '<div style="height:10px"></div>' + (G.trades.map(t => `<div class="tr"><p><b>${esc(P(t.from).name)}</b> da: ${sideTxt(t.give)}</p><p><b>${esc(P(t.to).name)}</b> da: ${sideTxt(t.get)}</p>${t.to === S.me ? `<div class="row">${b('Aceptar', { t: 'aceptar', id: t.id }, 'sun')}${b('Rechazar', { t: 'rechazar', id: t.id })}</div>` : t.from === S.me ? b('Retirar oferta', { t: 'rechazar', id: t.id }, 'ghost') : ''}</div>`).join('') || '<p>No hay tratos sobre la mesa.</p>');
+  if (tab === 'registro') h = G.log.slice().reverse().map(x => `<p>${esc(x)}</p>`).join('');
+  if (tab === 'chat') { unread = 0; h = S.chat.map(c => `<p><b>${esc(c.n)}:</b> ${esc(c.x)}</p>`).join('') || '<p>Nadie ha dicho nada todavía.</p>'; }
+  if (panel.h !== h) { panel.h = h; $('panel').innerHTML = h; if (tab === 'chat') $('panel').scrollTop = 1e6; }
+}
+function render() { cells(); pawns(); center(); players(); panel(); if ($('dlg').open && $('dlg').dataset.cell) deed(+$('dlg').dataset.cell); }
+
+/* ---------- Diálogos ---------- */
+function dlg(h, cell) { const d = $('dlg'); d.dataset.cell = cell ?? ''; if (dlg.h !== h || !d.open) d.innerHTML = dlg.h = h; if (!d.open) d.showModal(); }
+const HELP = { salida: `Cada vez que pasas o caes aquí cobras ${eur(E.CFG.salary)}.`, juzgado: 'Si caes de paso, no ocurre nada. Si te mandan aquí, sales con dobles, pagando la fianza o usando una carta.', asamblea: 'Eliges un bien de un rival y se declara en huelga: el próximo que caiga allí no paga alquiler.', inspeccion: 'Te han pillado. Vas directo al juzgado sin cobrar.', burofax: 'Robas una carta de Burofax. Casi nunca son buenas noticias.', pelotazo: 'Robas una carta de Pelotazo. A veces sale bien.', pago: 'Pagas esta cantidad a la banca.' };
+function deed(i) {
+  const c = E.BOARD[i], q = G.props[i];
+  if (!c.price) return dlg(`<h2>${c.name}</h2><p>${HELP[c.t]}${c.amount ? ' Son ' + eur(c.amount) + '.' : ''}</p><div class="acts"><button data-close>Cerrar</button></div>`, i);
+  const rows = c.rent ? [['Alquiler', eur(c.rent[0])], ['Con el grupo completo', eur(c.rent[0] * 2)], ...[1, 2, 3, 4].map(n => [n + (n > 1 ? ' casas' : ' casa'), eur(c.rent[n])]), ['Hotel', eur(c.rent[5])], ['Cada edificio cuesta', eur(E.GROUPS[c.g].house)]]
+    : c.t === 'nudo' ? [['Con 1 nudo', eur(20 * K)], ['Con 2 nudos', eur(50 * K)], ['Con 3 nudos', eur(110 * K)], ['Con 4 nudos', eur(220 * K)]] : [['Con 1 negocio', 'dados × 5.000 €'], ['Con los 2', 'dados × 12.000 €']];
+  rows.push(['Hipoteca', eur(c.price / 2)]);
+  const ph = E.phase(G), turn = E.actor(G) === S.me && !busy, mine = q && q.o === S.me; let a = '';
+  if (turn && ph === 'huelga' && E.strikable(G, S.me).includes(i)) a = b('Montar huelga aquí', { t: 'huelga', i }, 'sun');
+  if (mine && turn && ['tirar', 'fin', 'deuda', 'comprar'].includes(ph)) {
+    const free = ['tirar', 'fin'].includes(ph);
+    if (c.g && !q.m && free) { const w = E.whyNotBuild(G, S.me, i); a += b(`Construir ${q.h === 4 ? 'hotel' : 'casa'} (${eur(E.GROUPS[c.g].house)})`, { t: 'construir', i }, 'sun', !!w) + (w ? `<small>${w}</small>` : ''); }
+    if (q.h) { const w = E.whyNotSell(G, S.me, i); a += b(`Vender un edificio (+${eur(E.GROUPS[c.g].house / 2)})`, { t: 'vender', i }, '', !!w) + (w ? `<small>${w}</small>` : '') + b('Vender todos los del grupo', { t: 'vendergrupo', i }); }
+    if (q.m && free) a += b(`Levantar hipoteca (${eur(E.unmortgageCost(i))})`, { t: 'levantar', i }, 'sun', me().cash < E.unmortgageCost(i));
+    if (!q.m && !E.whyNotMortgage(G, S.me, i)) a += b(`Hipotecar (+${eur(c.price / 2)})`, { t: 'hipotecar', i });
+  } else if (mine && G.status === 'playing') a = '<small>Podrás construir o hipotecar en tu turno.</small>';
+  dlg(`<div class="deed" style="--g:${color(c)}"><h2>${c.name}</h2><p>${c.g ? E.GROUPS[c.g].name : c.t === 'nudo' ? 'Nudo de transporte' : 'Negocio'}. ${q ? 'De ' + esc(P(q.o).name) + (q.m ? ', hipotecado' : '') + '.' : 'Libre por ' + eur(c.price) + '.'}${G.strikes[i] ? ' En huelga de alquileres.' : ''}</p><table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><div class="acts">${a}<button class="ghost" data-close>Cerrar</button></div></div>`, i);
+}
+function trade(to) {
+  const riv = G.players.filter(p => !p.out && p.id !== S.me); if (!riv.length) return; to = to || riv[0].id;
+  const side = (id, n) => `<div><h3>${n === 'give' ? 'Tú das' : 'Tú recibes'}</h3><label>Dinero (miles de €)<input type="number" inputmode="numeric" min="0" step="1" name="${n}-cash" placeholder="0"></label>${E.owns(G, id).sort((x, y) => x - y).map(i => { const lock = E.BOARD[i].g && E.groupOf(i).some(j => G.props[j] && G.props[j].h); return `<label class="chk"><input type="checkbox" name="${n}" value="${i}" ${lock ? 'disabled' : ''}><span style="border-left:6px solid ${color(E.BOARD[i])};padding-left:5px">${E.BOARD[i].name}${G.props[i].m ? ' (hip.)' : ''}</span></label>`; }).join('')}${P(id).cards.length ? `<label class="chk"><input type="checkbox" name="${n}-card">Carta del juzgado</label>` : ''}</div>`;
+  dlg(`<form id="tf"><h2>Proponer un trato</h2><label>Con<select id="tto">${riv.map(p => `<option value="${p.id}" ${p.id === to ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><div class="two">${side(S.me, 'give')}${side(to, 'get')}</div><small>Los barrios con edificios en su grupo no se pueden ceder. Quien recibe algo hipotecado paga un 10 % de interés.</small><div class="acts"><button>Enviar oferta</button><button type="button" class="ghost" data-close>Cancelar</button></div></form>`);
+  $('tto').onchange = e => trade(e.target.value);
+  $('tf').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), s = n => ({ cash: Math.round(Number(f.get(n + '-cash') || 0)) * K, props: f.getAll(n).map(Number), cards: f.get(n + '-card') ? 1 : 0 });
+    try { await net.send({ t: 'ofrecer', to: $('tto').value, give: s('give'), get: s('get') }); $('dlg').close(); tab = 'tratos'; panel(); say('Oferta enviada.'); } catch (x) { say(x.message); } };
+}
+$('rules').onclick = () => dlg(`<h2>Cómo se juega</h2><ul><li>Gana quien arruina a los demás o, con límite de rondas, quien acaba con más patrimonio.</li><li>Empiezas con ${eur(E.CFG.start)} y cobras ${eur(E.CFG.salary)} por vuelta.</li><li>Si caes en algo libre, lo compras o sale a subasta para todos.</li><li>Con el grupo completo cobras el doble y puedes construir, siempre de forma equilibrada: hasta 4 casas y luego hotel.</li><li>Solo hay ${E.CFG.houses} casas y ${E.CFG.hotels} hoteles. Si se acaban, no se construye.</li><li>Los edificios se venden a mitad de precio. Hipotecar te da la mitad del valor; levantarla cuesta un 10 % más.</li><li>Con dobles repites. Al tercer doble seguido vas al juzgado.</li><li>Del juzgado sales con dobles, pagando ${eur(E.CFG.fine)} o con una carta. Al tercer intento pagas sí o sí.</li><li>En la Asamblea vecinal montas una huelga de alquileres en un bien de un rival.</li><li>Puedes proponer tratos en cualquier momento, salvo durante una subasta.</li></ul><div class="acts"><button data-close>Entendido</button></div>`);
+
+/* ---------- Toques ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) { if (e.target === $('dlg')) $('dlg').close(); return; } const d = t.dataset;
+  if (d.act) { const a = JSON.parse(d.act); if (a.t === 'huelga') $('dlg').close(); send(a); }
+  else if (d.cell !== undefined) deed(+d.cell);
+  else if (d.close !== undefined) $('dlg').close();
+  else if (d.tab) { tab = d.tab; panel(); }
+  else if (d.tabgo) { tab = d.tabgo; panel(); $('tabs').scrollIntoView({ behavior: 'smooth' }); }
+  else if (d.newtrade !== undefined) trade();
+  else if (d.quiebra !== undefined) dlg('<h2>¿Seguro?</h2><p>Lo pierdes todo y quedas fuera de la partida. No se puede deshacer.</p><div class="acts"><button data-quiebraok>Sí, me declaro en quiebra</button><button class="ghost" data-close>Seguir intentándolo</button></div>');
+  else if (d.quiebraok !== undefined) { $('dlg').close(); send({ t: 'quiebra' }); }
+  else if (d.mine !== undefined) copy(link() + '.' + net.cred.key, 'Enlace personal copiado.');
+  else if (d.swap) net.swap(d.swap).catch(x => say(x.message));
+  else if (d.tok) { sel = d.tok; home(); }
+  else if (d.bots) { try { practice(+d.bots); } catch (x) { say(x.message); } }
+  else if (d.resume) enter(ls.get('salas', [])[d.resume]);
+  else if (d.local !== undefined) { const l = ls.get('local'); reset(); net = Local(l.game, l.id); }
+  else if (t.classList.contains('leave')) leave();
+});
+$('lopts').onchange = e => { if (e.target.id === 'rnd') send({ t: 'rondas', n: +e.target.value }); };
+$('chatf').onsubmit = async e => { e.preventDefault(); const x = $('chatx').value.trim(); if (!x) return; try { await net.chat(x); $('chatx').value = ''; } catch (y) { say(y.message); } };
+
+/* ---------- Arranque: enlace de invitación (#ABCDE) o personal (#ABCDE.clave) ---------- */
+logo().then(() => { if (G && G.status !== 'lobby') center(); }); home();
+function fromHash() {
+  const m = !LOCAL_ONLY && location.hash.match(/^#([A-Za-z2-9]{5})(?:\.([\w-]{20,}))?$/); if (!m) return; const code = m[1].toUpperCase(), old = ls.get('salas', []).find(x => x.code === code);
+  if (m[2]) enter({ code, key: m[2], name: old ? old.name : 'mi ficha' }); else if (old) enter(old); else { $('code').value = code; say('Pon tu nombre, elige ficha y pulsa Unirme.'); }
+}
+fromHash(); window.addEventListener('hashchange', fromHash);
+})();
