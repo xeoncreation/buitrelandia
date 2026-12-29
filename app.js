@@ -106,12 +106,12 @@ async function animate() {
     const { g, fx } = queue.shift(), skip = still() || queue.length > 4, who = id => { const p = g.players.find(x => x.id === id); return p ? p.name : ''; };
     if (skip) { g.players.forEach(p => { shown[p.id] = p.pos; }); if (V) await V.sync(g, shown, false); continue; }
     for (const f of fx) {
-      if (!ok()) return; const mine = f.p === S.me, far = mine ? 7.8 : 9.4; if (V) V.speed(queue.length > 1 ? 2 : mine ? 1 : 1.35);
+      if (!ok()) return; const mine = f.p === S.me, far = mine ? 7.8 : 9.4; if (V) V.speed(queue.length > 2 ? 1.5 : 1);
       if (f.t === 'dice') { doing = who(f.p) + ' tira los dados'; render(); if (V) { V.setActive(f.p); V.follow(shown[f.p], far); await V.roll(f.d); } else await pause(450); }
       else if (f.t === 'jail') { doing = who(f.p) + ' va al juzgado'; render(); if (V) await V.step(f.p, E.JAIL, 650, far); shown[f.p] = E.JAIL; pawns(); if (V) await V.land(f.p); else await pause(200); }
       else if (f.t === 'move') {
-        doing = who(f.p) + ' se mueve'; render(); let i = shown[f.p], k = 0; const d = ((f.back ? i - f.to : f.to - i) + E.N) % E.N, ms = Math.max(48, Math.min(150, 1500 / (d || 1)));
-        while (i !== f.to && ok() && k++ < E.N) { i = (i + (f.back ? -1 : 1) + E.N) % E.N; if (V) await V.step(f.p, i, ms, far); else await pause(125); if (!ok()) return; shown[f.p] = i; if (V) { if (i === 0 && !f.back) V.label(f.p, '+' + eur(E.CFG.salary), '#7dffb0'); } else pawns(); }
+        doing = who(f.p) + ' se mueve'; render(); let i = shown[f.p], k = 0; const d = ((f.back ? i - f.to : f.to - i) + E.N) % E.N, ms = d > 12 ? Math.max(130, 4600 / d) : 380; // una casilla por salto; solo se acelera en viajes largos por carta
+        while (i !== f.to && ok() && k++ < E.N) { i = (i + (f.back ? -1 : 1) + E.N) % E.N; if (V) await V.step(f.p, i, ms, far); else await pause(300); if (!ok()) return; shown[f.p] = i; if (V) { if (i === 0 && !f.back) V.label(f.p, '+' + eur(E.CFG.salary), '#7dffb0'); } else pawns(); }
         if (V && ok()) await V.land(f.p);
       } else if (f.t === 'card' && V) { doing = (f.deck === 'burofax' ? 'Burofax' : 'Pelotazo') + ' para ' + who(f.p); render(); await V.card(f.deck, f.x); }
       else if (f.t === 'pay' && V) { doing = who(f.from) + ' paga ' + eur(f.n); render(); await V.pay(f.from, f.to, f.n); }
