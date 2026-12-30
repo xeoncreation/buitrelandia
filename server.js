@@ -126,7 +126,7 @@ setInterval(() => {
 
 /* ---------- HTTP ---------- */
 const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'],
-  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/tablero3d.js': ['tablero3d.js', 'text/javascript'], '/desahucios.js': ['desahucios.js', 'text/javascript'] };
+  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/tablero3d.js': ['tablero3d.js', 'text/javascript'], '/desahucios.js': ['desahucios.js', 'text/javascript'], '/vecinos.js': ['vecinos.js', 'text/javascript'] };
 for (const f of ['three.module.min.js', 'three.core.min.js', 'RoundedBoxGeometry.js', 'BufferGeometryUtils.js']) FILES['/lib/' + f] = ['lib/' + f, 'text/javascript'];
 const cache = {}; // cada archivo, comprimido una sola vez
 async function file(f) { return cache[f] ||= await (async () => { const raw = await fs.promises.readFile(path.join(__dirname, f)); return { raw, gz: /png$/.test(f) ? null : zlib.gzipSync(raw), tag: '"' + crypto.createHash('sha1').update(raw).digest('base64url') + '"' }; })(); }

@@ -34,6 +34,7 @@ Instala Node.js 20 o superior, abre una terminal en esta carpeta y ejecuta `node
 - `index.html`, `style.css`, `app.js`, `logo.svg`: lo que se ve.
 - `tablero3d.js`: el tablero en 3D, sus animaciones y la luz de día o de noche según la hora de Madrid.
 - `desahucios.js`: las escenas de desahucio: vecinos, frases, edificios y formas de echarlos. Para verlas todas, añade `?escenas` a la dirección. Los rótulos marcados como DATO REAL son del CGPJ y del INE.
+- `vecinos.js`: el modelo en 3D de personas, perros y gatos (caras, peinados, telas, manos).
 - `lib/`: copia de Three.js 0.180 (licencia MIT, en `lib/LICENSE-three.txt`). No hay que instalarla.
 
 Si un dispositivo no puede con el 3D, el juego usa solo el tablero plano. También se elige a mano en el menú.
