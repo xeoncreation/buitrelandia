@@ -30,6 +30,7 @@ Instala Node.js 20 o superior, abre una terminal en esta carpeta y ejecuta `node
 ## Archivos
 
 - `engine.js`: tablero, precios, cartas y reglas. Aquí se cambian barrios y cifras.
+- En `engine.js` también están las cartas (`CARDS`), los gobiernos y lo que cambia cada uno (`GOBS`), la duración de la legislatura y las frases del juzgado.
 - `server.js`: salas, conexión y guardado.
 - `index.html`, `style.css`, `app.js`, `logo.svg`: lo que se ve.
 - `tablero3d.js`: el tablero en 3D, sus animaciones y la luz de día o de noche según la hora de Madrid.

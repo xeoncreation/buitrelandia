@@ -34,7 +34,7 @@
     { t: 'pago', name: 'Derrama', amount: 120 * K },
     B('Embajadores', 'castizo', 190),
     { t: 'asamblea', name: 'Asamblea vecinal' },
-    B('La Latina', 'castizo', 190), B('Lavapiés', 'castizo', 210), { t: 'burofax', name: 'Burofax' }, B('Conde Duque', 'moderno', 230),
+    B('La Latina', 'castizo', 190), B('Lavapiés', 'castizo', 210), { t: 'urnas', name: 'Urnas' }, B('Conde Duque', 'moderno', 230),
     TR('Moncloa'),
     { t: 'inspeccion', name: 'Inspección' },
     B('Malasaña', 'moderno', 230), B('Chueca', 'moderno', 250), SV('Pisos por noches'), B('Argüelles', 'clasico', 280),
@@ -50,35 +50,72 @@
     const c = BOARD[i];
     return OWNABLE.filter(j => c.t === 'barrio' ? BOARD[j].g === c.g : BOARD[j].t === c.t);
   };
+  /* Cada carta: h = titular, e = dibujo, x = texto y su efecto. Las nuevas van siempre al final de su mazo (las partidas guardadas usan la posición). */
   const CARDS = {
     burofax: [
-      { x: 'Una vecina de 84 años te gana el juicio. Pagas las costas.', cash: -60 },
-      { x: 'Un banco te vende un lote de pisos con los inquilinos dentro. Te hacen rebaja.', cash: 100 },
-      { x: 'Aparece tu sociedad en un paraíso fiscal. Directo al juzgado.', jail: 1 },
-      { x: 'Tu abogada encuentra una coma mal puesta en la ley. Guarda esta carta: te saca gratis del juzgado.', keep: 1 },
-      { x: 'Inspección de edificios: 25.000 € por cada casa y 100.000 € por cada hotel.', rep: [25, 100] },
-      { x: 'Das una charla sobre "emprender". Cada rival te paga 20.000 € para que termines.', each: 20 },
-      { x: 'Te reclaman las fianzas que se te olvidó devolver.', cash: -40 },
-      { x: 'Te confunden con una ONG y te conceden una subvención.', cash: 80 },
-      { x: 'Tus inversores te llaman a capítulo. Vuelve a la Ronda de inversión y cobra.', go: 0 },
-      { x: 'Te has dejado las llaves dentro. Retrocede 3 casillas.', back: 3 },
-      { x: 'La declaración te sale a devolver. Ni tú te lo explicas.', cash: 30 },
-      { x: 'Pancartas en los balcones: tu barrio más rentable se declara en huelga de alquileres.', strike: 1 }
+      { h: 'La abuela tenía razón', e: '👵', x: 'Una vecina de 84 años te gana el juicio. Sin abogado. Con una carpeta de gomas.', cash: -60 },
+      { h: 'Familias en oferta', e: '🏚️', x: 'Un banco te vende un lote de pisos con los inquilinos dentro. Te hacen descuento por las molestias.', cash: 100 },
+      { h: 'Sociedad Palmera Ltd.', e: '🏝️', x: 'Aparece tu empresa en un paraíso fiscal. Tú solo ibas por la playa. Directo al juzgado.', jail: 1 },
+      { h: 'Una coma de oro', e: '📜', x: 'Tu abogada encuentra una coma mal puesta en la ley. Guarda esta carta: te saca gratis del juzgado.', keep: 1 },
+      { h: 'Inspección sorpresa', e: '🧯', x: 'El extintor era de atrezo. Pagas 25.000 € por cada casa y 100.000 € por cada hotel.', rep: [25, 100] },
+      { h: 'Charla motivacional', e: '🎤', x: '«De cero a mil pisos», por un heredero. Cada rival te paga 20.000 € para que termines.', each: 20 },
+      { h: '¿Qué fianza?', e: '🫥', x: 'Una jueza te obliga a devolver las fianzas que «se gastaron en pintura».', cash: -40 },
+      { h: 'Vulnerable de honor', e: '🫶', x: 'Te conceden por error una ayuda a la vivienda. No la devuelves, claro.', cash: 80 },
+      { h: 'Llaman los accionistas', e: '📞', x: 'Un fondo de pensiones de muy lejos quiere más rentabilidad. Vuelve a la Ronda de inversión y cobra.', go: 0 },
+      { h: 'Karma de cerrajero', e: '🔑', x: 'Cambias la cerradura a un inquilino y te dejas tus llaves dentro. Retrocede 3 casillas.', back: 3 },
+      { h: 'A devolver', e: '🧾', x: 'Ganas millones y la declaración te sale a devolver. Ni Hacienda se lo explica.', cash: 30 },
+      { h: 'Pancartas en los balcones', e: '📣', x: 'Los vecinos se han organizado en un chat. Tu bien más rentable entra en huelga de alquileres.', strike: 1 },
+      { h: 'La calle se levanta', e: '✊', x: 'La manifestación llega hasta el Congreso y, por una vez, alguien la oye. Cambia el Gobierno.', gob: 'social' },
+      { h: 'Carta de los acreedores', e: '📉', x: 'El país debe dinero y tú también, pero solo riñen al país. Cambia el Gobierno.', gob: 'tecno' }
     ],
     pelotazo: [
-      { x: 'Cóctel de inversores en Salamanca. Ve hasta allí con tu mejor corbata.', go: 35 },
-      { x: 'Sale un vídeo viral: "Lavapiés auténtico". Corre antes de que deje de serlo.', go: 20 },
-      { x: 'Te mueves en transporte público, para variar. Ve al siguiente nudo de transporte; si es de un rival, pagas el doble.', nudo: 1 },
-      { x: 'Vendes un trastero de 4 m² como "loft con carácter".', cash: 150 },
-      { x: 'Alquilas un balcón por horas. Hay cola.', cash: 50 },
-      { x: 'La prensa publica tus correos. Contratas a un experto en reputación.', cash: -50 },
-      { x: 'Inauguras oficina con canapés. Paga 15.000 € a cada rival para que venga.', each: -15 },
-      { x: 'Tienes un primo que conoce a alguien. Guarda esta carta: te saca gratis del juzgado.', keep: 1 },
-      { x: 'Reforma exprés de pladur: 15.000 € por cada casa y 60.000 € por cada hotel.', rep: [15, 60] },
-      { x: 'Abres en Malasaña una cafetería que solo sirve tostadas. Ve hasta allí.', go: 25 },
-      { x: 'Te graban en un reservado repartiendo sobres. Directo al juzgado.', jail: 1 },
-      { x: 'Te nombran consejero de algo. No hace falta ir.', cash: 100 }
+      { h: 'Cóctel en Salamanca', e: '🍸', x: 'Canapés, palmaditas y un solar público «a buen precio». Ve a Salamanca con tu mejor corbata.', go: 35 },
+      { h: 'Lavapiés auténtico', e: '📸', x: 'Un vídeo viral lo llama «el barrio más auténtico». Corre antes de que deje de serlo.', go: 20 },
+      { h: 'Un día con el pueblo', e: '🚇', x: 'Te haces la foto en transporte público. Ve al siguiente nudo de transporte; si es de un rival, pagas el doble.', nudo: 1 },
+      { h: 'Loft con carácter', e: '📦', x: 'Vendes un trastero de 4 m². El carácter es una gotera.', cash: 150 },
+      { h: 'Balcón con vistas', e: '🌇', x: 'Alquilas un balcón por horas. El piso se cobra aparte.', cash: 50 },
+      { h: 'Se filtran tus correos', e: '📧', x: '«Échalos antes de Navidad, que luego queda feo». Contratas a un experto en reputación.', cash: -50 },
+      { h: 'Gran inauguración', e: '🥂', x: 'Cortas la cinta de un edificio que ya existía. Paga 15.000 € a cada rival para que haga bulto.', each: -15 },
+      { h: 'Un primo que conoce a alguien', e: '🤙', x: 'No sabes a quién conoce, pero funciona. Guarda esta carta: te saca gratis del juzgado.', keep: 1 },
+      { h: 'Reforma exprés', e: '🪚', x: 'Tapas las humedades con pladur y lo llamas «obra nueva». Pagas 15.000 € por cada casa y 60.000 € por cada hotel.', rep: [15, 60] },
+      { h: 'Tostadas a 14 €', e: '🥑', x: 'Abres en Malasaña una cafetería que solo sirve tostadas. Ve hasta allí a hacerte la foto.', go: 25 },
+      { h: 'El reservado', e: '✉️', x: 'Te graban en un restaurante repartiendo sobres. Eran «felicitaciones de Navidad». Directo al juzgado.', jail: 1 },
+      { h: 'Consejero de algo', e: '💺', x: 'Te nombran consejero. No sabes de qué. No hace falta ir.', cash: 100 },
+      { h: 'Comida de amigos', e: '🦞', x: 'Tres empresarios, un marisco y un programa electoral en una servilleta. Cambia el Gobierno.', gob: 'capital' },
+      { h: 'Tránsfuga a la fuga', e: '🐸', x: 'Un diputado descubre sus principios justo al cambiar de sueldo. Hay moción de censura.', gob: 'censura' }
+    ],
+    urnas: [
+      { h: 'Gana el cambio', e: '🤝', x: 'Prometen vivienda para todos. La primera piedra, en cuanto encuentren dónde ponerla.', gob: 'social' },
+      { h: 'Pacto de madrugada', e: '🌙', x: 'Nueve partidos firman a las cinco de la mañana un acuerdo que nadie ha leído. Habrá tope al alquiler.', gob: 'social' },
+      { h: 'Gana la libertad', e: '💼', x: 'Libertad para subir el alquiler. Y libertad para no poder pagarlo.', gob: 'capital' },
+      { h: 'Liberalizan hasta el aire', e: '🎈', x: 'Suprimen trámites, impuestos y, por error, un parque.', gob: 'capital' },
+      { h: 'Mandan los expertos', e: '🧮', x: 'Nadie los ha votado, pero traen gráficos. Toca apretarse el cinturón. El de los demás, sobre todo.', gob: 'tecno' },
+      { h: 'Repetición electoral', e: '🧱', x: 'Sexta votación y sigue el empate. Nadie firma licencias. Nadie nota la diferencia.', gob: 'bloqueo' },
+      { h: 'Moción de censura', e: '🔄', x: 'Los que juraron no pactar jamás han pactado. Cambia el Gobierno.', gob: 'censura' },
+      { h: 'Unos audios', e: '🎧', x: 'Se filtran unas grabaciones y dimite hasta el conserje. Se quedan los muebles y un señor que apaga las luces.', gob: 'gestora' }
     ]
+  };
+  /* Gobiernos inventados. Cada uno cambia las cuentas hasta que llega el siguiente.
+     rent, nudo, build, fine y tax multiplican; r es lo que se enseña al jugador (▲ te conviene como fondo, ▼ no). */
+  const GOBS = {
+    gestora: { n: 'Gobierno en funciones', c: 'En funciones', e: '🪑', col: '#6b7686', lema: 'Nadie manda, así que todo sigue igual.', rent: 1, nudo: 1, build: 1, fine: 1, tax: 1,
+      r: [['=', 'Alquileres, obras y cobros normales'], ['=', 'El país funciona solo, que da más miedo']] },
+    social: { n: 'Unión del Ya Veremos', c: 'Ya Veremos', e: '🤝', col: '#17a398', lema: 'La vivienda es un derecho. El plazo de entrega, otro tema.', rent: 0.7, nudo: 1, build: 1.25, fine: 2, tax: 1,
+      r: [['▼', 'Tope al alquiler: los barrios cobran un 30 % menos'], ['▼', 'Construir cuesta un 25 % más: hay que rellenar papeles'], ['=', 'En la Ronda, 40.000 € más si tienes menos de 4 bienes; 10.000 € menos por cada bien a partir del quinto'], ['▼', 'Fianza doble y, si estás en el juzgado, no cobras alquileres']] },
+    capital: { n: 'Partido del Libre Albedrío', c: 'Libre Albedrío', e: '💼', col: '#d9a93a', lema: 'Si algo falla, es que falta libertad. O un peaje.', rent: 1.3, nudo: 1.5, build: 0.75, fine: 0.5, tax: 0.5,
+      r: [['▲', 'Sin tope: los barrios cobran un 30 % más y los nudos de transporte, un 50 % más'], ['▲', 'Construir cuesta un 25 % menos: sobraban las inspecciones'], ['=', 'En la Ronda, 10.000 € más por cada bien (hasta 80.000 €); 60.000 € menos si tienes menos de 4'], ['▲', 'Derramas, plusvalías y fianza, a mitad de precio']] },
+    tecno: { n: 'Gobierno de los Expertos', c: 'Expertos', e: '🧮', col: '#7a6fd0', lema: 'No es un recorte. Es un crecimiento hacia abajo.', rent: 1, nudo: 1, build: 1, fine: 1, tax: 2,
+      r: [['▼', 'En la Ronda de inversión cobras la mitad'], ['▼', 'Derramas y plusvalías, el doble'], ['▼', 'Las cartas que dan dinero dan la mitad'], ['=', 'Los alquileres no se tocan: no salían en el gráfico']] },
+    bloqueo: { n: 'Sexta Repetición Electoral', c: 'Bloqueo', e: '🧱', col: '#c4452e', lema: 'Dialogar, dialogan. Escuchar ya es otra cosa.', rent: 1, nudo: 1, build: 1, fine: 0, tax: 1,
+      r: [['▼', 'Nadie puede construir: no hay quien firme la licencia'], ['=', 'No se admiten fianzas: el juzgado está sin titular'], ['▲', 'A la tercera vista tu caso prescribe y sales gratis']] }
+  };
+  const SOBRE = 120 * K; // donación «voluntaria» en la casilla de Urnas
+  const PILLADO = 1 / 3, LEGISLATURA = 5; // rondas que aguanta un Gobierno si nadie lo tumba antes
+  /* Frases del juzgado: se eligen con el número de jugada, así todos ven la misma. */
+  const JUZGADO = {
+    entra: ['«Yo no recuerdo», repite 214 veces.', 'Llega con gafas de sol y una carpeta tapándole la cara.', 'Dice que confía en la justicia. Su abogado, menos.', 'Asegura que ese no es su yate, ni su foto, ni su firma.', 'Le sube de golpe una dolencia que solo se cura en casa.'],
+    sigue: ['Vista aplazada: el juez está de puente.', 'Vista aplazada: el sumario tiene 90.000 folios y falta el índice.', 'Vista aplazada: no aparece el disco duro. Ni el martillo.', 'Vista aplazada: el testigo clave se ha ido a vivir a otro huso horario.', 'Vista aplazada: se ha ido la luz en el juzgado y en 1987.'],
+    sale: ['Sale por la puerta de atrás, saludando.', 'Sale y anuncia un libro.', 'Sale diciendo que sale reforzado.', 'Sale y lo fichan de tertuliano.']
   };
 
   const err = m => { const e = new Error(m); e.game = true; throw e; };
@@ -95,7 +132,7 @@
 
   function create(code) {
     return { v: 1, code, status: 'lobby', host: null, nextId: 1, opts: { rounds: 0 }, players: [], props: {}, strikes: {}, turn: 0, round: 1, main: 'tirar',
-      dice: null, doubles: 0, again: false, moveAfter: 0, debts: [], auction: null, queue: [], trades: [], nextTrade: 1, decks: {}, card: null,
+      dice: null, doubles: 0, again: false, moveAfter: 0, debts: [], auction: null, queue: [], trades: [], nextTrade: 1, decks: {}, card: null, gob: { k: 'gestora', r: 1 },
       houses: CFG.houses, hotels: CFG.hotels, log: [], fx: [], seq: 0, winner: null };
   }
   function addPlayer(s, name, token, bot) {
@@ -115,7 +152,18 @@
 
   const owns = (s, id) => OWNABLE.filter(i => s.props[i] && s.props[i].o === id);
   const fullGroup = (s, i) => { const o = s.props[i]; return !!o && groupOf(i).every(j => s.props[j] && s.props[j].o === o.o); };
-  function rent(s, i, sum) {
+  const gob = s => GOBS[(s.gob && s.gob.k) || 'gestora'], miles = n => Math.round(n / K) * K;
+  const conGob = (s, i, n) => miles(n * (BOARD[i].t === 'barrio' ? gob(s).rent : BOARD[i].t === 'nudo' ? gob(s).nudo : 1));
+  const houseCost = (s, g) => miles(GROUPS[g].house * gob(s).build), fine = s => CFG.fine * gob(s).fine, tax = (s, c) => miles(c.amount * gob(s).tax);
+  /** Lo que cobra un jugador al pasar por la Ronda, según quien gobierne. */
+  function salary(s, id) {
+    const n = owns(s, id).length, k = (s.gob && s.gob.k) || 'gestora';
+    if (k === 'social') return CFG.salary + (n < 4 ? 40 * K : -Math.min(100 * K, Math.max(0, n - 4) * 10 * K));
+    if (k === 'capital') return CFG.salary + (n < 4 ? -60 * K : Math.min(80 * K, n * 10 * K));
+    return k === 'tecno' ? CFG.salary / 2 : CFG.salary;
+  }
+  function rent(s, i, sum) { return conGob(s, i, baseRent(s, i, sum)); }
+  function baseRent(s, i, sum) {
     const c = BOARD[i], q = s.props[i];
     if (!q || q.m) return 0;
     if (c.t === 'nudo') return NUDO[groupOf(i).filter(j => s.props[j] && s.props[j].o === q.o).length - 1];
@@ -136,9 +184,10 @@
     const g = groupOf(i);
     if (g.some(j => s.props[j].m)) return 'Hay barrios hipotecados en el grupo.';
     if (q.h >= 5) return 'Ya tiene hotel.';
+    if (s.gob && s.gob.k === 'bloqueo') return 'Sin Gobierno no hay quien firme la licencia.';
     if (g.some(j => s.props[j].h < q.h)) return 'Construye de forma equilibrada: primero en los que tienen menos.';
     if (q.h === 4 ? s.hotels < 1 : s.houses < 1) return q.h === 4 ? 'No quedan hoteles.' : 'No quedan casas.';
-    if (P(s, id).cash < GROUPS[c.g].house) return 'No tienes dinero suficiente.';
+    if (P(s, id).cash < houseCost(s, c.g)) return 'No tienes dinero suficiente.';
     return '';
   }
   function whyNotSell(s, id, i) {
@@ -157,17 +206,19 @@
   }
 
   function charge(s, from, to, amount, why) { if (amount > 0) s.debts.push({ from, to: to || null, amount, why }); }
+  const frase = (s, k) => JUZGADO[k][(s.seq * 7 + s.round) % JUZGADO[k].length];
   function toJail(s, p) {
     s.fx.push({ t: 'jail', p: p.id });
     p.pos = JAIL; p.jail = 1; s.again = false; s.main = 'fin';
-    say(s, p.name + ' acaba en el juzgado.');
+    say(s, p.name + ' acaba en el juzgado. ' + frase(s, 'entra'));
   }
   const afterMove = s => { s.main = s.again && !cur(s).jail ? 'tirar' : 'fin'; };
   function moveTo(s, p, to, opt) {
     const from = p.pos;
-    s.fx.push({ t: 'move', p: p.id, from, to, back: !!opt.back });
+    const cobro = !opt.back && to <= from ? salary(s, p.id) : 0;
+    s.fx.push({ t: 'move', p: p.id, from, to, back: !!opt.back, cobro });
     p.pos = to;
-    if (!opt.back && to <= from) { p.cash += CFG.salary; say(s, p.name + ' pasa por la Ronda de inversión y cobra ' + eur(CFG.salary) + '.'); }
+    if (cobro) { p.cash += cobro; say(s, p.name + ' pasa por la Ronda de inversión y cobra ' + eur(cobro) + '.'); }
     land(s, p, opt);
   }
   function land(s, p, opt) {
@@ -178,20 +229,42 @@
       if (!q) { s.main = 'comprar'; return; }
       if (q.o === p.id || q.m) return;
       if (s.strikes[i]) { delete s.strikes[i]; say(s, 'Huelga de alquileres en ' + c.name + ': ' + p.name + ' no paga.'); return; }
+      if (P(s, q.o).jail && s.gob && s.gob.k === 'social') { say(s, P(s, q.o).name + ' está en el juzgado y con este Gobierno no cobra. ' + p.name + ' se libra en ' + c.name + '.'); return; }
       charge(s, p.id, q.o, rent(s, i, opt.sum) * (opt.double ? 2 : 1), 'el alquiler de ' + c.name);
-    } else if (c.t === 'pago') charge(s, p.id, null, c.amount, c.name);
+    } else if (c.t === 'pago') charge(s, p.id, null, tax(s, c), c.name);
     else if (c.t === 'inspeccion') toJail(s, p);
     else if (c.t === 'asamblea') { if (strikable(s, p.id).length) s.main = 'huelga'; }
+    else if (c.t === 'urnas') s.main = 'urnas';
     else if (c.t === 'burofax' || c.t === 'pelotazo') drawCard(s, p, c.t, opt);
   }
   const strikable = (s, id) => OWNABLE.filter(i => s.props[i] && s.props[i].o !== id && !s.props[i].m && !s.strikes[i]);
+  const DECK = { burofax: 'un burofax', pelotazo: 'un pelotazo', urnas: 'una papeleta' };
+  /** Resumen del efecto para enseñarlo en la carta: [texto, 1 bueno | -1 malo | 0 neutro]. */
+  function effect(s, k) {
+    if (k.cash) { const n = cardCash(s, k); return [(n > 0 ? '+' : '−') + eur(Math.abs(n)), Math.sign(n)]; }
+    if (k.each) return [(k.each > 0 ? '+' : '−') + eur(Math.abs(k.each) * K) + ' por rival', Math.sign(k.each)];
+    if (k.jail) return ['Al juzgado', -1]; if (k.keep) return ['Guárdala', 1]; if (k.rep) return ['Pagas por edificio', -1]; if (k.strike) return ['Huelga en tu casa', -1];
+    if (k.back) return ['3 casillas atrás', -1]; if (k.nudo) return ['Al próximo nudo', 0]; if (k.go !== undefined) return ['Ve a ' + BOARD[k.go].name, 0]; return ['Nuevo Gobierno', 0];
+  }
+  const cardCash = (s, k) => miles(k.cash * K * (k.cash > 0 && s.gob && s.gob.k === 'tecno' ? 0.5 : 1));
+  function showCard(s, p, deck, k) {
+    const [ef, b] = effect(s, k); s.card = { deck, h: k.h, e: k.e, x: k.x, ef, b, p: p.id };
+    s.fx.push(Object.assign({ t: 'card' }, s.card));
+  }
+  /** Cambia el Gobierno. 'censura' le da la vuelta al que haya. */
+  function setGob(s, k, p) {
+    const old = s.gob.k; if (k === 'censura') k = { social: 'capital', capital: 'social', tecno: 'social', bloqueo: 'capital', gestora: s.seq % 2 ? 'social' : 'capital' }[old];
+    if (k === old) { s.gob.r = s.round; return say(s, 'Repite el Gobierno: ' + GOBS[k].n + '. Lo llaman estabilidad.'); }
+    s.gob = { k, r: s.round }; s.gobs = (s.gobs || 0) + 1;
+    s.fx.push({ t: 'gob', k, p: p.id, n: s.gobs }); say(s, 'Nuevo Gobierno: ' + GOBS[k].n + '. ' + GOBS[k].lema);
+  }
   function drawCard(s, p, deck, opt) {
     const n = s.decks[deck].shift(), k = CARDS[deck][n];
     if (!k.keep) s.decks[deck].push(n);
-    s.card = { deck, x: k.x, p: p.id };
-    s.fx.push({ t: 'card', deck, x: k.x, p: p.id });
-    say(s, p.name + ' saca ' + (deck === 'burofax' ? 'un burofax' : 'un pelotazo') + ': ' + k.x);
-    if (k.cash > 0) p.cash += k.cash * K;
+    showCard(s, p, deck, k);
+    say(s, p.name + ' saca ' + DECK[deck] + ': ' + k.h + '. ' + k.x);
+    if (k.gob) return setGob(s, k.gob, p);
+    if (k.cash > 0) p.cash += cardCash(s, k);
     if (k.cash < 0) charge(s, p.id, null, -k.cash * K, 'la carta');
     if (k.keep) p.cards.push(deck);
     if (k.jail) toJail(s, p);
@@ -233,6 +306,7 @@
       return finish(s, w, 'Se acaban las rondas. ' + w.name + ' gana con un patrimonio de ' + eur(worth(s, w.id)) + '.');
     }
     s.main = 'tirar'; s.doubles = 0; s.again = false; s.moveAfter = 0; s.card = null;
+    if (s.gob && s.decks.urnas && s.round - s.gob.r >= LEGISLATURA) { say(s, 'Se acaba la legislatura. Elecciones generales, café gratis y promesas a estrenar.'); drawCard(s, { id: null, name: 'El pueblo' }, 'urnas', {}); }
   }
   /** Resuelve todo lo automático: cobros, subastas en cola, turnos de eliminados. */
   function settle(s) {
@@ -346,9 +420,9 @@
       s.fx.push({ t: 'dice', d, p: p.id });
       say(s, p.name + ' saca ' + d[0] + ' y ' + d[1] + '.');
       if (p.jail) {
-        if (dbl) { p.jail = 0; say(s, p.name + ' sale del juzgado con dobles.'); }
-        else if (p.jail >= 3) { p.jail = 0; charge(s, p.id, null, CFG.fine, 'la fianza'); s.main = 'fin'; s.moveAfter = sum; return; }
-        else { p.jail++; s.main = 'fin'; return; }
+        if (dbl) { p.jail = 0; say(s, p.name + ' saca dobles y queda libre. ' + frase(s, 'sale')); }
+        else if (p.jail >= 3) { p.jail = 0; if (fine(s)) charge(s, p.id, null, fine(s), 'la fianza'); else say(s, 'El caso de ' + p.name + ' prescribe. ' + frase(s, 'sale')); s.main = 'fin'; s.moveAfter = sum; return; }
+        else { p.jail++; s.main = 'fin'; say(s, frase(s, 'sigue')); return; }
       } else if (dbl) {
         s.doubles++;
         if (s.doubles === 3) { say(s, 'Tres dobles seguidos: muy sospechoso.'); return toJail(s, p); }
@@ -357,12 +431,12 @@
       moveTo(s, p, (p.pos + sum) % N, { sum });
     },
     fianza(s, p) {
-      myTurn(s, p, ['tirar']); ok(p.jail, 'No estás en el juzgado.'); ok(p.cash >= CFG.fine, 'No tienes dinero suficiente.');
-      p.cash -= CFG.fine; p.jail = 0; say(s, p.name + ' paga la fianza de ' + eur(CFG.fine) + '.');
+      myTurn(s, p, ['tirar']); ok(p.jail, 'No estás en el juzgado.'); ok(fine(s), 'Sin Gobierno no se admiten fianzas.'); ok(p.cash >= fine(s), 'No tienes dinero suficiente.');
+      p.cash -= fine(s); p.jail = 0; say(s, p.name + ' paga la fianza de ' + eur(fine(s)) + '. ' + frase(s, 'sale'));
     },
     carta(s, p) {
       myTurn(s, p, ['tirar']); ok(p.jail, 'No estás en el juzgado.'); ok(p.cards.length, 'No tienes esa carta.');
-      returnCard(s, p); p.jail = 0; say(s, p.name + ' usa su carta y sale del juzgado.');
+      returnCard(s, p); p.jail = 0; say(s, p.name + ' usa su carta. ' + frase(s, 'sale'));
     },
     comprar(s, p) {
       myTurn(s, p, ['comprar']);
@@ -386,6 +460,13 @@
       s.auction.order.splice(s.auction.i, 1);
       checkAuction(s);
     },
+    votar(s, p) { myTurn(s, p, ['urnas']); afterMove(s); say(s, p.name + ' deja que decidan las urnas. Qué antigualla.'); drawCard(s, p, 'urnas', {}); },
+    sobre(s, p, a, rng) {
+      myTurn(s, p, ['urnas']); ok(a.g === 'social' || a.g === 'capital', 'Elige a quién das el sobre.'); ok(s.gob.k !== a.g, 'Ese partido ya gobierna. Guárdate el sobre.'); ok(p.cash >= SOBRE, 'No tienes dinero suficiente.');
+      p.cash -= SOBRE; afterMove(s);
+      if (rng() < PILLADO) { showCard(s, p, 'urnas', { h: 'Sonríe, te graban', e: '📹', x: 'El maletín llevaba micrófono y tu nombre bordado. Pierdes el sobre y vas directo al juzgado.', jail: 1 }); say(s, 'Pillan a ' + p.name + ' con un sobre de ' + eur(SOBRE) + ' para «' + GOBS[a.g].n + '».'); return toJail(s, p); }
+      showCard(s, p, 'urnas', { h: 'Donación anónima', e: '✉️', x: 'Un particular muy preocupado por el país aporta ' + eur(SOBRE) + '. Curiosamente, gana quien él quería.', gob: a.g }); say(s, 'Alguien ha hecho una donación anónima. ' + p.name + ' silba mirando al techo.'); setGob(s, a.g, p);
+    },
     huelga(s, p, a) {
       myTurn(s, p, ['huelga']); ok(strikable(s, p.id).includes(a.i), 'Elige un bien de un rival.');
       s.strikes[a.i] = 1; say(s, p.name + ' monta una huelga de alquileres en ' + BOARD[a.i].name + ': el próximo que caiga no paga.');
@@ -394,7 +475,7 @@
     construir(s, p, a) {
       myTurn(s, p, ['tirar', 'fin']);
       const w = whyNotBuild(s, p.id, a.i); ok(!w, w);
-      const q = s.props[a.i]; p.cash -= GROUPS[BOARD[a.i].g].house; q.h++;
+      const q = s.props[a.i]; p.cash -= houseCost(s, BOARD[a.i].g); q.h++;
       if (q.h === 5) { s.hotels--; s.houses += 4; } else s.houses--;
       s.obras = (s.obras || 0) + 1; s.fx.push({ t: 'build', i: a.i, p: p.id, n: s.obras });
       say(s, p.name + ' construye ' + (q.h === 5 ? 'un hotel' : 'una casa') + ' en ' + BOARD[a.i].name + '.');
@@ -468,6 +549,10 @@
     ok(Object.prototype.hasOwnProperty.call(set, a.t), 'Ahora no puedes hacer eso.');
     ok(!p.out, 'Ya estás fuera de la partida.');
     s.fx = [];
+    if (s.status === 'playing') { // partidas empezadas con una versión anterior: se añaden las cartas nuevas
+      s.gob = s.gob || { k: 'gestora', r: s.round };
+      for (const d in CARDS) { const m = s.decks[d] = s.decks[d] || []; CARDS[d].forEach((k, n) => { if (!m.includes(n) && !(k.keep && s.players.some(q => q.cards.includes(d)))) m.splice(Math.floor(rng() * (m.length + 1)), 0, n); }); }
+    }
     set[a.t](s, p, a, rng);
     settle(s);
     s.seq++;
@@ -503,13 +588,14 @@
       return next <= lim ? go('pujar', { n: next }) : go('pasar');
     }
     if (ph === 'comprar') { const c = BOARD[p.pos]; return p.cash >= c.price && (p.cash - c.price >= 60 * K || value(s, id, p.pos) >= c.price * 2) ? go('comprar') : go('subastar'); }
+    if (ph === 'urnas') { const g = mine.length >= 6 ? 'capital' : mine.length < 3 && s.round > 6 ? 'social' : null; return g && s.gob.k !== g && p.cash > 450 * K && rng() < 0.5 ? go('sobre', { g }) : go('votar'); }
     if (ph === 'huelga') return go('huelga', { i: strikable(s, id).sort((a, b) => rent(s, b) - rent(s, a))[0] });
     if (ph === 'tirar') {
       if (p.jail && p.cards.length) return go('carta');
-      if (p.jail && p.cash > 350 * K && Object.keys(s.props).length < 20) return go('fianza');
+      if (p.jail && fine(s) && p.cash > 290 * K + fine(s) && Object.keys(s.props).length < 20) return go('fianza');
       return go('tirar');
     }
-    const b = mine.filter(i => !whyNotBuild(s, id, i) && p.cash - GROUPS[BOARD[i].g].house > 180 * K).sort((x, y) => BOARD[y].price - BOARD[x].price)[0];
+    const b = mine.filter(i => !whyNotBuild(s, id, i) && p.cash - houseCost(s, BOARD[i].g) > 180 * K).sort((x, y) => BOARD[y].price - BOARD[x].price)[0];
     if (b !== undefined) return go('construir', { i: b });
     const u = mine.find(i => s.props[i].m && p.cash - unmortgageCost(i) > 250 * K); if (u !== undefined) return go('levantar', { i: u });
     if (rng() < 0.3 && !s.trades.some(t => t.from === id)) {
@@ -526,6 +612,6 @@
   function drama(code, n) { let h = 7; for (const c of code + ((n - 1) / 3 | 0)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n - 1) % 3 !== h % 3; }
   function view(s) { const v = Object.assign({}, s); delete v.decks; return v; }
 
-  return { CFG, TOKENS, GROUPS, BOARD, CARDS, JAIL, OWNABLE, N, create, addPlayer, act, bot, view, drama, phase, actor, rent, worth, owns, fullGroup, groupOf, strikable,
+  return { effect, GOBS, SOBRE, LEGISLATURA, JUZGADO, gob, houseCost, fine, tax, salary, conGob, CFG, TOKENS, GROUPS, BOARD, CARDS, JAIL, OWNABLE, N, create, addPlayer, act, bot, view, drama, phase, actor, rent, worth, owns, fullGroup, groupOf, strikable,
     whyNotBuild, whyNotSell, whyNotMortgage, unmortgageCost, eur };
 });

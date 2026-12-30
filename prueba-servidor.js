@@ -25,7 +25,7 @@ async function suite(env, label) {
   assert.equal((await post('unirse', { code: a.code, name: 'Tarde' })).s, 400);
   await post('chat', { code: a.code, key: b.key, x: 'hola' }); await until(() => L[2].st.chat.length === 1, 'chat');
   const turno = async n => { for (let k = 0; k < n; k++) { const g = L[0].st.game, id = E.actor(g), me = L.find(x => x.st.me === id), ph = E.phase(g), seq = g.seq; if (!id) return;
-    const pl = g.players.find(p => p.id === id), t = { tirar: 'tirar', comprar: pl.cash >= E.BOARD[pl.pos].price ? 'comprar' : 'subastar', fin: 'fin', subasta: 'pasar', deuda: 'quiebra', huelga: 'huelga' }[ph];
+    const pl = g.players.find(p => p.id === id), t = { tirar: 'tirar', comprar: pl.cash >= E.BOARD[pl.pos].price ? 'comprar' : 'subastar', fin: 'fin', subasta: 'pasar', deuda: 'quiebra', huelga: 'huelga', urnas: 'votar' }[ph];
     const r = await post('jugar', { code: a.code, key: me.key, a: { t, i: ph === 'huelga' ? E.strikable(g, id)[0] : 0 } }); assert.equal(r.s, 200, ph + ' ' + r.error); await until(() => L.every(x => x.st.game.seq > seq), 'difusión'); } };
   await turno(40);
   // Doble toque: solo cuenta una vez
@@ -42,7 +42,7 @@ async function suite(env, label) {
   // Partida entera con 1 persona y 7 bots
   const h = await post('crear', { name: 'Sola' }), hl = listen(h); await until(() => hl.st, 'sala'); for (let i = 0; i < 7; i++) assert.equal((await post('jugar', { ...h, a: { t: 'bot' } })).s, 200); assert.equal((await post('jugar', { ...h, a: { t: 'bot' } })).s, 400);
   await post('jugar', { ...h, a: { t: 'rondas', n: 15 } }); await post('jugar', { ...h, a: { t: 'empezar' } });
-  const t0 = Date.now(); while (hl.st.game.status !== 'fin') { assert(Date.now() - t0 < 90000, 'partida con bots'); const g = hl.st.game; if (E.actor(g) === hl.st.me) { const ph = E.phase(g); await post('jugar', { ...h, a: { t: { comprar: 'subastar', subasta: 'pasar', deuda: 'quiebra' }[ph] || ph, i: ph === 'huelga' ? E.strikable(g, hl.st.me)[0] : 0 } }); } await wait(4); }
+  const t0 = Date.now(); while (hl.st.game.status !== 'fin') { assert(Date.now() - t0 < 90000, 'partida con bots'); const g = hl.st.game; if (E.actor(g) === hl.st.me) { const ph = E.phase(g); await post('jugar', { ...h, a: { t: { comprar: 'subastar', subasta: 'pasar', deuda: 'quiebra', urnas: 'votar' }[ph] || ph, i: ph === 'huelga' ? E.strikable(g, hl.st.me)[0] : 0 } }); } await wait(4); }
   for (const l of [...L, hl]) l.ac.abort(); await down(srv); console.log('  ok  ' + label);
 }
 (async () => {

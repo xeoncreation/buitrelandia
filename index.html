@@ -27,12 +27,13 @@
 </main>
 <main id="game" hidden>
   <div id="strip"></div>
+  <button id="gob" hidden></button>
   <div id="tools"><button data-tool="menu" aria-label="Menú: bienes, tratos y chat">☰</button><button data-tool="vista" aria-label="Ver todo el tablero o tu ficha">🗺️</button><button data-tool="hora"></button></div>
   <div class="boardwrap"><div id="board"><div id="cells"></div><div id="center" aria-live="polite"></div><div id="pawns"></div></div></div>
   <aside><button id="closem" data-tool="menu">Volver al tablero</button><div id="players"></div>
     <nav id="tabs"><button data-tab="bienes">Mis bienes</button><button data-tab="tratos">Tratos</button><button data-tab="registro">Registro</button><button data-tab="chat">Chat</button></nav>
     <div id="panel"></div><form id="chatf" hidden><input id="chatx" maxlength="200" placeholder="Escribe un mensaje" aria-label="Mensaje" autocomplete="off"><button>Enviar</button></form>
-    <footer><button class="ghost" data-tool="plano">Tablero plano</button><button class="ghost" data-tool="escenas">Desahucios: sí</button><button class="ghost" id="rules">Reglas</button><button class="ghost" id="mylink2">Mi enlace</button><button class="ghost leave">Salir</button></footer></aside>
+    <footer><button class="ghost" data-tool="plano">Tablero plano</button><button class="ghost" data-tool="escenas">Escenas: sí</button><button class="ghost" id="rules">Reglas</button><button class="ghost" id="mylink2">Mi enlace</button><button class="ghost leave">Salir</button></footer></aside>
 </main>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script src="engine.js"></script><script src="app.js"></script>

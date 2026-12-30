@@ -1,1 +1,1 @@
-{"name":"buitrelandia","version":"2.2.0","description":"Juego de mesa satírico online sobre fondos buitre en Madrid","license":"MIT","main":"server.js","scripts":{"start":"node server.js","test":"node prueba-motor.js && node prueba-servidor.js"},"engines":{"node":">=20"}}
+{"name":"buitrelandia","version":"2.3.0","description":"Juego de mesa satírico online sobre fondos buitre en Madrid","license":"MIT","main":"server.js","scripts":{"start":"node server.js","test":"node prueba-motor.js && node prueba-servidor.js"},"engines":{"node":">=20"}}

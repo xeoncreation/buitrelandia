@@ -51,7 +51,20 @@ const T = {
     E.act(s, a.id, { t: 'ofrecer', to: b.id, give: { props: [4], cash: 10 * K }, get: { props: [7] } }); const id = s.trades[0].id; no(() => E.act(s, c.id, { t: 'aceptar', id }), /existe/); E.act(s, b.id, { t: 'aceptar', id });
     assert.equal(s.props[4].o, b.id); assert.equal(s.props[7].o, a.id); assert.equal(b.cash, 1410 * K - 4250); },
   'límite de rondas'() { const s = E.create('R'); E.addPlayer(s, 'A'); E.addPlayer(s, 'B', null, true); E.addPlayer(s, 'C', null, true); s.players[0].auto = true; E.act(s, s.host, { t: 'rondas', n: 15 }); E.act(s, s.host, { t: 'empezar' }, rng); let n = 0; while (s.status === 'playing' && n++ < 9000) { const m = E.bot(s, rng); E.act(s, m.id, m.a, rng); } assert.equal(s.status, 'fin'); assert(s.round <= 16); },
-  'todas las cartas'() { for (const d in E.CARDS) E.CARDS[d].forEach((k, n) => { const s = game(4), a = s.players[0]; s.decks[d] = [n, ...s.decks[d].filter(x => x !== n)]; const sq = E.BOARD.findIndex(c => c.t === d); a.pos = (sq - 3 + 36) % 36; E.act(s, a.id, { t: 'tirar' }, dice(1, 2)); assert(s.card); check(s); if (k.keep) assert.deepEqual(a.cards, [d]); if (k.each) assert.equal(s.players[1].cash, 1400 * K - k.each * K); }); }
+  'gobiernos: alquiler, obras, Ronda, impuestos y fianza'() { const s = game(2), [a, b] = s.players, G = k => { s.gob = { k, r: 1 }; };
+    for (const i of [1, 3, 4, 5]) s.props[i] = { o: a.id, h: 0, m: false }; const R = {}; for (const k in E.GOBS) { G(k); R[k] = [E.rent(s, 4), E.rent(s, 5), E.houseCost(s, 'sur'), E.salary(s, a.id), E.salary(s, b.id), E.tax(s, E.BOARD[16]), E.fine(s)].map(x => x / K); }
+    assert.deepEqual(R, { gestora: [12, 20, 45, 180, 180, 120, 60], social: [8, 20, 56, 180, 220, 120, 120], capital: [16, 30, 34, 220, 120, 60, 30], tecno: [12, 20, 45, 90, 90, 240, 60], bloqueo: [12, 20, 45, 180, 180, 120, 0] });
+    for (const k in E.GOBS) { G(k); for (const c of E.BOARD) if (c.g) assert(E.houseCost(s, c.g) >= E.GROUPS[c.g].house / 2, 'construir y vender no da beneficio'); }
+    G('bloqueo'); no(() => E.act(s, a.id, { t: 'construir', i: 1 }), /licencia/); G('capital'); E.act(s, a.id, { t: 'construir', i: 1 }); assert.equal(a.cash, 1366 * K); },
+  'juzgado según quien gobierne'() { const s = game(2), [a, b] = s.players; s.props[4] = { o: b.id, h: 0, m: false }; b.jail = 1; b.pos = 6; s.gob = { k: 'social', r: 1 }; E.act(s, a.id, { t: 'tirar' }, dice(1, 3)); assert.equal(a.cash, 1400 * K);
+    E.act(s, a.id, { t: 'fin' }); s.gob = { k: 'bloqueo', r: 1 }; no(() => E.act(s, b.id, { t: 'fianza' }), /fianzas/); b.jail = 3; E.act(s, b.id, { t: 'tirar' }, dice(1, 2)); assert.equal(b.jail, 0); assert.equal(b.cash, 1400 * K); assert.equal(b.pos, 9); },
+  'urnas: votar, sobre y sobre pillado'() { const s = game(2), a = s.players[0]; a.pos = 18; E.act(s, a.id, { t: 'tirar' }, dice(1, 2)); assert.equal(E.phase(s), 'urnas'); no(() => E.act(s, a.id, { t: 'fin' })); no(() => E.act(s, a.id, { t: 'sobre', g: 'tecno' }), /Elige/); const m = structuredClone(s), v = structuredClone(s), P = structuredClone(s);
+    E.act(s, a.id, { t: 'sobre', g: 'capital' }, () => .9); assert.equal(s.gob.k, 'capital'); assert.equal(a.cash, 1280 * K); assert.equal(E.phase(s), 'fin'); check(s);
+    E.act(m, a.id, { t: 'sobre', g: 'social' }, () => .1); assert.equal(m.gob.k, 'gestora'); assert.equal(m.players[0].jail, 1); assert.equal(m.players[0].cash, 1280 * K); check(m);
+    v.gob = { k: 'social', r: 1 }; no(() => E.act(v, a.id, { t: 'sobre', g: 'social' }), /ya gobierna/); P.players[0].cash = 5 * K; no(() => E.act(P, a.id, { t: 'sobre', g: 'social' }), /dinero/); },
+  'elecciones al acabar la legislatura'() { const s = game(2); for (let k = 0; k < 9; k++) { s.turn = k % 2; s.main = 'fin'; E.act(s, s.players[k % 2].id, { t: 'fin' }); assert.equal(s.round, 1 + (k + 1 >> 1)); } s.turn = 1; s.main = 'fin'; s.decks.urnas = [2, 0, 1, 3, 4, 5, 6, 7]; E.act(s, s.players[1].id, { t: 'fin' }); assert.equal(s.round, 6); assert.equal(s.gob.k, 'capital'); assert.equal(s.gob.r, 6); assert.equal(s.card.p, null); assert.equal(E.phase(s), 'tirar'); check(s); },
+  'partida guardada antes de los gobiernos'() { const s = game(2), a = s.players[0]; delete s.gob; delete s.decks.urnas; s.decks.burofax = s.decks.burofax.filter(n => n < 12 && n !== 3); s.decks.pelotazo = s.decks.pelotazo.filter(n => n < 12); s.players[1].cards = ['burofax']; assert.equal(E.gob(s).c, 'En funciones'); E.act(s, a.id, { t: 'tirar' }, dice(1, 3)); check(s); assert.equal(s.decks.urnas.length, 8); },
+  'todas las cartas'() { for (const d in E.CARDS) E.CARDS[d].forEach((k, n) => { const s = game(4), a = s.players[0]; s.decks[d] = [n, ...s.decks[d].filter(x => x !== n)]; const sq = E.BOARD.findIndex(c => c.t === d); a.pos = (sq - 3 + 36) % 36; E.act(s, a.id, { t: 'tirar' }, dice(1, 2)); if (d === 'urnas') { assert.equal(E.phase(s), 'urnas'); E.act(s, a.id, { t: 'votar' }, dice(1)); } assert(s.card && s.card.h && s.card.e && s.card.ef); check(s); if (k.gob) assert(k.gob === 'censura' ? s.gob.k !== 'gestora' : s.gob.k === k.gob); if (k.keep) assert.deepEqual(a.cards, [d]); if (k.each) assert.equal(s.players[1].cash, 1400 * K - k.each * K); }); }
 };
 for (const n in T) { T[n](); console.log('  ok  ' + n); }
 
@@ -67,7 +80,7 @@ rounds.sort((a, b) => a - b);
 console.log(`  ok  400 partidas de bots, ${moves} jugadas, ${done} terminadas, mediana ${rounds[rounds.length >> 1]} rondas`);
 
 // Jugadas al azar, legales o no: nunca debe romperse ni dejar un estado incoherente
-const kinds = ['tirar', 'fianza', 'carta', 'comprar', 'subastar', 'pujar', 'pasar', 'huelga', 'construir', 'vender', 'vendergrupo', 'hipotecar', 'levantar', 'fin', 'ofrecer', 'aceptar', 'rechazar', 'quiebra', '__proto__', 'constructor', ''];
+const kinds = ['tirar', 'fianza', 'carta', 'comprar', 'subastar', 'pujar', 'pasar', 'huelga', 'votar', 'sobre', 'construir', 'vender', 'vendergrupo', 'hipotecar', 'levantar', 'fin', 'ofrecer', 'aceptar', 'rechazar', 'quiebra', '__proto__', 'constructor', ''];
 const junk = [undefined, null, -1, 1.5, NaN, 'x', {}, [], 99, 1e12], r = n => Math.floor(rng() * n);
 let legal = 0, bad = 0;
 for (let g = 0; g < 60; g++) {
@@ -76,7 +89,7 @@ for (let g = 0; g < 60; g++) {
     const v = () => rng() < .15 ? junk[r(junk.length)] : r(36), side = () => ({ cash: rng() < .2 ? junk[r(10)] : r(100) * K, cards: rng() < .1 ? 1 : 0, props: E.OWNABLE.filter(() => rng() < .06) });
     const t = rng() < .03 && k < 3000 ? 'tirar' : kinds[r(kinds.length)]; if (t === 'quiebra' && rng() < .9) continue;
     const who = rng() < .7 ? E.actor(s) : s.players[r(s.players.length)].id, c = structuredClone(s);
-    try { E.act(c, who, { t, i: v(), n: rng() < .2 ? junk[r(10)] : (s.auction ? s.auction.bid : 0) + r(20) * 5 * K, id: rng() < .8 && s.trades[0] ? s.trades[0].id : v(), to: s.players[r(s.players.length)].id, give: side(), get: side() }, rng); s = c; legal++; check(s); }
+    try { E.act(c, who, { t, i: v(), g: ['social', 'capital', 'tecno', 'x'][r(4)], n: rng() < .2 ? junk[r(10)] : (s.auction ? s.auction.bid : 0) + r(20) * 5 * K, id: rng() < .8 && s.trades[0] ? s.trades[0].id : v(), to: s.players[r(s.players.length)].id, give: side(), get: side() }, rng); s = c; legal++; check(s); }
     catch (e) { if (!e.game) throw e; bad++; }
   }
 }
