@@ -396,6 +396,7 @@
       const w = whyNotBuild(s, p.id, a.i); ok(!w, w);
       const q = s.props[a.i]; p.cash -= GROUPS[BOARD[a.i].g].house; q.h++;
       if (q.h === 5) { s.hotels--; s.houses += 4; } else s.houses--;
+      s.obras = (s.obras || 0) + 1; s.fx.push({ t: 'build', i: a.i, p: p.id, n: s.obras });
       say(s, p.name + ' construye ' + (q.h === 5 ? 'un hotel' : 'una casa') + ' en ' + BOARD[a.i].name + '.');
     },
     vender(s, p, a) {
@@ -521,8 +522,10 @@
     return go('fin');
   }
   /** Copia para enviar a los jugadores: sin el orden de los mazos. */
+  /** Dos de cada tres obras llevan escena de desahucio; la que se libra cambia de sitio en cada trío. */
+  function drama(code, n) { let h = 7; for (const c of code + ((n - 1) / 3 | 0)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n - 1) % 3 !== h % 3; }
   function view(s) { const v = Object.assign({}, s); delete v.decks; return v; }
 
-  return { CFG, TOKENS, GROUPS, BOARD, CARDS, JAIL, OWNABLE, N, create, addPlayer, act, bot, view, phase, actor, rent, worth, owns, fullGroup, groupOf, strikable,
+  return { CFG, TOKENS, GROUPS, BOARD, CARDS, JAIL, OWNABLE, N, create, addPlayer, act, bot, view, drama, phase, actor, rent, worth, owns, fullGroup, groupOf, strikable,
     whyNotBuild, whyNotSell, whyNotMortgage, unmortgageCost, eur };
 });

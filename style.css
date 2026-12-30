@@ -65,3 +65,13 @@ dialog{border:0;border-radius:18px;padding:18px;width:min(440px,calc(100vw - 20p
 .g3 footer{flex-wrap:wrap}
 @media(min-width:900px){.g3 #stage{right:384px}.g3 #strip{right:384px}.g3 #tools{right:396px}.g3 #center{right:392px;bottom:14px}.g3 aside{left:auto;width:384px;top:0;height:100vh;border-radius:0;transform:none;visibility:visible}.g3 #closem,.g3 [data-tool=menu]{display:none}.g3 .screen{right:384px}.g3 .screen{right:0;padding:0}.g3:has(#game[hidden]) #stage{right:0}.g3 .sheet{border-radius:26px;margin-bottom:24px;flex:none}}
 @media(max-height:520px) and (max-width:899px){.g3 #center{left:auto;width:320px;max-height:80vh}.g3 .hero{min-height:20vh}}
+
+/* ---------- Escenas de desahucio ---------- */
+.desa{position:absolute;left:0;right:0;pointer-events:none;overflow:hidden;color:#fff;font-weight:700}.desa>div{position:absolute}
+.dsal{right:10px;bottom:8px;font-size:14px;background:#24121ccc;padding:4px 10px;border-radius:99px}
+.dfin{left:12px;right:12px;bottom:46px;display:grid;justify-items:center;animation:dfin .25s cubic-bezier(.2,1.6,.4,1)}.dfin b{background:#ffcb2e;color:#24121c;font-size:21px;line-height:1.15;padding:12px 18px;border-radius:6px;text-align:center;max-width:420px;rotate:-1.5deg;box-shadow:0 5px 0 #24121c}@keyframes dfin{from{transform:scale(.4);opacity:0}}
+.dtv{inset:0}.dtv>*{position:absolute}.dir{left:12px;top:10px;background:#d9201a;padding:5px 10px;font-size:15px}.can{left:122px;top:10px;background:#fff;color:#17141c;padding:5px 10px;font-size:15px}
+.ter{left:0;right:18%;bottom:74px;background:#17306b;border-left:10px solid #d9201a;padding:8px 14px}.ter b{display:block;font-size:22px;line-height:1.1}.ter span{font-size:16px;font-weight:600}
+.tic{left:0;right:0;bottom:40px;height:32px;background:#fff;color:#17141c;overflow:hidden;white-space:nowrap;font-size:17px;line-height:32px}.tic span{display:inline-block;animation:tic 24s linear infinite}.tic i{color:#d9201a;font-style:normal;padding:0 8px}@keyframes tic{from{transform:translateX(12px)}to{transform:translateX(-100%)}}
+#gal{position:fixed;left:8px;right:8px;bottom:8px;max-width:460px;margin:auto;background:#33112af2;color:#fff;border-radius:18px;padding:12px;display:grid;gap:8px;z-index:2;font-weight:700}#gal.off{display:none}.ga{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g3:has(.desa:not([hidden])) #tools{visibility:hidden}

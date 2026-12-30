@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './lib/RoundedBoxGeometry.js';
 import { mergeGeometries } from './lib/BufferGeometryUtils.js';
+import { crearEscenas, elige } from './desahucios.js';
 
 const E = window.Engine, PI = Math.PI, K = 1000;
 export const PCOL = ['#e8402f', '#2f7de1', '#ffcb2e', '#17a398', '#d92f82', '#8a5bd6', '#ff8a1f', '#6b7686'];
@@ -197,15 +198,24 @@ export function createBoard(host, opt) {
   async function buildAt(L, h) { follow(L.i, 5.6, .8); await wait(300); setHouses(L, h); const o = L.items.at(-1), w = new THREE.Vector3(); o.getWorldPosition(w); const yaw = CELL[L.i].yaw, arm = new THREE.Vector3(.75, 0, 0).applyEuler(new THREE.Euler(0, yaw, 0)); crane.visible = true; crane.rotation.y = yaw; crane.position.set(w.x - arm.x, .05, w.z - arm.z); const y0 = o.position.y;
     await tw(160, t => { crane.scale.set(1, .2 + .8 * t, 1); o.position.y = 1.4; o.scale.setScalar(Math.max(.01, t)); }, EZ.back); await tw(400, t => { o.position.y = y0 + 1.4 * (1 - t); const len = Math.max(.05, 2 - (w.y + o.position.y + .3)); rope.scale.y = len; rope.position.y = 2 - len / 2; }, EZ.bounce); puff(w.x, w.y + .05, w.z, [colorOf(L.i), '#ffe9bd', '#ffffff']); flap(); tw(180, t => { crane.scale.y = 1 - t * .98; }).then(() => { crane.visible = false; }); await tw(300, t => { const s = Math.sin(t * PI * 2) * (1 - t) * .3; o.scale.set(1 + s, 1 - s, 1 + s); }, EZ.lin); o.scale.setScalar(1); await wait(160); }
   function setFlag(L, p) { if (L.flag) { L.g.remove(L.flag); L.flag = null; } if (!p) return null; const g = L.flag = new THREE.Group(); g.position.set(.36, .1, -.02); add(g, geo('mastil', () => new THREE.CylinderGeometry(.012, .012, .5, 6)), mat('#fff6e4'), 0, .25, 0); add(g, geo('disco', () => { const q = new THREE.CylinderGeometry(.13, .13, .02, 20); q.rotateX(PI / 2); return q; }), mat(p.color), 0, .52, -.02); sprite(g, emojiTex(opt.emoji[p.token] || '🎩'), .24, 0, .52, .03); L.g.add(g); return g; }
+  /* ---------- Escenas de desahucio ---------- */
+  const foco = new THREE.PointLight('#ffe2b8', 0, 7, 1.2); scene.add(foco);
+  const luz = c => mat(c, { emissive: c, emissiveIntensity: 1.2 });
+  function plano(i, o = {}) { mode = 'near'; const c = CELL[i], s = side(i), [nx, nz] = NORM[s], z = (o.z ?? .55), k = 2 * Math.tan(cam.fov * PI / 360), d = Math.max(1.98 / (k * free.w / H), 2.45 / (k * free.h / H)) * (o.d || 1); Object.assign(G, { yaw: near(YAW[s]), pit: o.pit ?? .36, dist: d, tx: c.x + nx * z, tz: c.z + nz * z, ty: o.y ?? .82, mid: 0 }); wake(); }
+  const obras = crearEscenas({ scene, mat, add, box, geo, tw, wait, puff, canvas, FONT, E, vulture, building, sign, host, luz, plano, lin: EZ.lin, out: EZ.out, back: EZ.back, bounce: EZ.bounce, cubo: t => t * t * t, hueco: () => free, temblor: (a, b) => { G.ty = .7 + b; C.yaw += a * .12; }, coloca: (g, i) => { const c = CELL[i]; g.position.set(c.x, .04, c.z); g.rotation.y = c.yaw; } });
+  async function escena(i, acto, v, name) {
+    if (calm) return; const L = lots[i], ocultos = [L.slot, L.flag, L.strike, arrow, ...cars, ...[...pawns.values()].map(p => p.g)].filter(o => o && o.visible), old = speed; ocultos.forEach(o => { o.visible = false; o.userData.oculto = true; }); speed = 1; { const c = CELL[i], [nx, nz] = NORM[side(i)]; foco.position.set(c.x + nx * 2.5, 1.75, c.z + nz * 2.5); foco.intensity = 1 + kN * 9; } skip = () => { speed = 40; flush(); };
+    try { await obras.escena(i, E.BOARD[i].g, acto, v, name); } catch (e) { console.warn('escena', e); } finally { skip = null; foco.intensity = 0; speed = old; ocultos.forEach(o => { o.visible = true; o.userData.oculto = false; }); }
+  }
   let game = null, first = true;
   /** Pone el tablero como diga la partida; si anima, enseña lo que haya cambiado. */
-  async function sync(g, shown, anim) {
+  async function sync(g, shown, anim, obra) {
     if (game !== g.code) { game = g.code; first = true; pawns.forEach(p => scene.remove(p.g)); pawns.clear(); } const an = anim && !first, jobs = [];
     g.players.forEach((p, k) => { let q = pawns.get(p.id); if (p.out) { if (q) { puff(q.g.position.x, .4, q.g.position.z, [q.col, '#24121c'], 24, 1.6); scene.remove(q.g); pawns.delete(p.id); } return; } if (!q) { q = pawn(p, k); pawns.set(p.id, q); q.i = shown[p.id] ?? p.pos; q.fresh = true; } if (!q.hop) q.i = shown[p.id] ?? p.pos; });
     arrange(first);
     for (const L of lots) { const n = g.props[L.i] || null, o = L.q, p = n && g.players.find(x => x.id === n.o), k = g.players.indexOf(p), own = p ? { id: p.id, name: p.name, token: p.token, color: PCOL[k] } : null, moved = (own && own.id) !== (L.owner && L.owner.id), h0 = o ? o.h || 0 : 0, h1 = n ? n.h || 0 : 0;
       const chg = moved || (o && o.m) !== (n && n.m); L.q = n && { h: h1, m: n.m }; L.owner = own; if (chg) paint(L); if (moved) { const f = setFlag(L, own); if (f && an) jobs.push(async () => { if (mode !== 'wide') follow(L.i); await tw(420, t => { f.position.y = .1 + 1.6 * (1 - t); }, EZ.bounce); puff(CELL[L.i].x, .3, CELL[L.i].z, [own.color, '#ffcb2e', '#ffffff'], 18); await wait(120); }); }
-      if (h1 !== h0) { if (an && h1 > h0) jobs.push(() => buildAt(L, h1)); else { setHouses(L, h1); if (an) puff(CELL[L.i].x, .4, CELL[L.i].z, ['#cdbfb6', '#ffffff'], 12); } }
+      if (h1 !== h0) { if (an && h1 > h0) jobs.push(async () => { if (obra && obra.i === L.i) { const e = elige(g.code, obra.n, E.BOARD[L.i].g); await escena(L.i, e.acto, e.v, L.owner.name); } await buildAt(L, h1); }); else { setHouses(L, h1); if (an) puff(CELL[L.i].x, .4, CELL[L.i].z, ['#cdbfb6', '#ffffff'], 12); } }
       const sk = !!g.strikes[L.i]; if (sk && !L.strike) { L.strike = sprite(L.g, emojiTex('📣'), .5, -.25, .55, .2); if (an) puff(CELL[L.i].x, .4, CELL[L.i].z, ['#35b6ff', '#ffffff'], 16); } else if (!sk && L.strike) { L.g.remove(L.strike); L.strike = null; } }
     first = false; let c = 0; for (const j of jobs) { if (c++ < 3) await j(); else { flush(); j(); } } wake();
   }
@@ -222,11 +232,11 @@ export function createBoard(host, opt) {
     if (Math.abs(kGoal - kN) > .002) setK(Math.abs(kGoal - kN) < .02 ? kGoal : kN + Math.sign(kGoal - kN) * Math.min(Math.abs(kGoal - kN), dt * .8));
     if (!calm) { cars.forEach(c => { c.userData.t += dt * .012; drive(c); }); boss.userData.head.rotation.y = Math.sin(clock / 900) * .55; boss.rotation.y = C.yaw; if (mode === 'orbit' && !hands) G.yaw += dt * .06; }
     for (const p of pawns.values()) { if (!p.hop) { const f = 1 - Math.exp(-dt * 9); p.g.position.lerp(p.goal, f); p.g.scale.setScalar(p.g.scale.x + (p.s - p.g.scale.x) * f); } let d = (p.yaw - p.g.rotation.y) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; p.g.rotation.y += d * Math.min(1, dt * 8); if (p.g.userData.v) p.g.userData.v.userData.head.rotation.y = Math.sin(clock / 700) * .5; }
-    const ap = pawns.get(active); arrow.visible = !!ap; if (ap) { arrow.position.set(ap.g.position.x, ap.g.position.y + 1.12 * ap.g.scale.x + .12 + Math.sin(clock / 220) * .06, ap.g.position.z); arrow.rotation.y = clock / 500; } lots.forEach(L => { if (L.ring.visible) L.ring.material.opacity = .65 + .3 * Math.sin(clock / 180); });
+    const ap = arrow.userData.oculto ? null : pawns.get(active); arrow.visible = !!ap; if (ap) { arrow.position.set(ap.g.position.x, ap.g.position.y + 1.12 * ap.g.scale.x + .12 + Math.sin(clock / 220) * .06, ap.g.position.z); arrow.rotation.y = clock / 500; } lots.forEach(L => { if (L.ring.visible) L.ring.material.opacity = .65 + .3 * Math.sin(clock / 180); });
     G.ox = -(free.x + free.w / 2 - W / 2); G.oy = -(free.y + free.h / 2 - H / 2) - (G.mid || 0) * H / 2; const k = calm ? 1 : 1 - Math.exp(-dt * (hands ? 14 : 4.6)); for (const q in C) C[q] += (G[q] - C[q]) * k; aim(C); cam.setViewOffset(W, H, C.ox, C.oy, W, H); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion);
     R.clear(); R.render(scene, cam); if (card.visible || dice[0].visible) { R.clearDepth(); R.render(over, cam); } }
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; flush(); opt.onFail(); });
   new ResizeObserver(resize).observe(host); addEventListener('focus', wake); resize(); setHour(opt.hour || 'auto'); cars.forEach(drive); orbit(); Object.assign(C, G); setTimeout(() => requestAnimationFrame(frame));
-  return { sync, step, land, roll, card: showCard, pay, label, wide, follow, orbit, setFree, setHour, setActive, setPick, party, flush, calm, speed: s => { speed = s; }, isWide: () => mode === 'wide', isNight: () => target() > .5, idle: () => { flush(); active = null; first = true; game = null; orbit(); },
+  return { escena, sync, step, land, roll, card: showCard, pay, label, wide, follow, orbit, setFree, setHour, setActive, setPick, party, flush, calm, speed: s => { speed = s; }, isWide: () => mode === 'wide', isNight: () => target() > .5, idle: () => { flush(); active = null; first = true; game = null; orbit(); },
     test: { frame, hold: () => { hold = true; }, last: () => last, info: () => R.info.render, R, pawns, lots, setK } };
 }

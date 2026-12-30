@@ -4,6 +4,7 @@ const K = 1000;
 let seed = 1; const rng = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const dice = (...d) => { const q = d.slice(); return () => q.length ? (q.shift() - 1) / 6 + 0.01 : 0.5; };
 function game(n) { const s = E.create('TEST'); for (let i = 0; i < n; i++) E.addPlayer(s, 'J' + i); E.act(s, s.host, { t: 'empezar' }, rng); return s; }
+for (const c of ['ABCDE', 'LOCAL', 'QW7RT']) for (let k = 0; k < 40; k++) assert.equal([1, 2, 3].filter(j => E.drama(c, k * 3 + j)).length, 2); // 2 de cada 3 obras llevan escena
 const no = (f, re) => assert.throws(f, e => e.game && (!re || re.test(e.message)));
 function check(s) {
   let h = 0, H = 0;

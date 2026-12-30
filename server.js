@@ -60,13 +60,13 @@ const online = r => new Set(r.subs.values());
 const message = (r, id) => { const on = online(r); return JSON.stringify({ me: id, game: E.view(r.d.game), chat: r.d.chat, online: r.d.game.players.filter(p => on.has(p.id)).map(p => p.id) }); };
 function publish(r) { for (const [res, id] of r.subs) res.write('data: ' + message(r, id) + '\n\n'); }
 /** Cuánto tarda en verse una jugada, para que los bots no pisen la animación (1 = una jugada sin movimiento). */
-const espera = fx => fx.reduce((n, f) => { const d = f.t === 'move' ? ((f.back ? f.from - f.to : f.to - f.from) + E.N) % E.N : 0; return n + (f.t === 'dice' ? 1.3 : f.t === 'move' ? Math.min(d * .3, 3.7) + .2 : f.t === 'card' ? 2.2 : f.t === 'jail' ? .7 : f.t === 'pay' ? .6 : 0); }, 1);
+const espera = (fx, code) => fx.reduce((n, f) => { const d = f.t === 'move' ? ((f.back ? f.from - f.to : f.to - f.from) + E.N) % E.N : 0; return n + (f.t === 'dice' ? 1.3 : f.t === 'move' ? Math.min(d * .3, 3.7) + .2 : f.t === 'card' ? 2.2 : f.t === 'jail' ? .7 : f.t === 'pay' ? .6 : f.t === 'build' ? (E.drama(code, f.n) ? 7.5 : 1.2) : 0); }, 1);
 function runBots(r) {
   if (r.timer || !r.subs.size || !E.bot(r.d.game, () => 0.99)) return; // sin gente mirando, los bots esperan
   r.timer = setTimeout(() => {
     r.timer = null; if (!r.subs.size) return;
     change(r, d => { const m = E.bot(d.game, rng); if (m) E.act(d.game, m.id, m.a, rng); }).catch(e => { console.error('bot', e.message); setTimeout(() => runBots(r), 5000).unref(); });
-  }, BOT_MS * espera(r.d.game.fx)); // deja ver la tirada antes de seguir
+  }, BOT_MS * espera(r.d.game.fx, r.d.game.code)); // deja ver la tirada antes de seguir
 }
 const who = (r, key) => { const id = r.d.keys[hash(key || '')]; if (!id || !r.d.game.players.some(p => p.id === id)) fail(403, 'Tu acceso a esta partida no es válido.'); return id; };
 const newKey = (d, id) => { const k = crypto.randomBytes(18).toString('base64url'); d.keys[hash(k)] = id; return k; };
@@ -126,7 +126,7 @@ setInterval(() => {
 
 /* ---------- HTTP ---------- */
 const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'],
-  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/tablero3d.js': ['tablero3d.js', 'text/javascript'] };
+  '/logo.svg': ['logo.svg', 'image/svg+xml'], '/icono-192.png': ['icono-192.png', 'image/png'], '/icono-512.png': ['icono-512.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/tablero3d.js': ['tablero3d.js', 'text/javascript'], '/desahucios.js': ['desahucios.js', 'text/javascript'] };
 for (const f of ['three.module.min.js', 'three.core.min.js', 'RoundedBoxGeometry.js', 'BufferGeometryUtils.js']) FILES['/lib/' + f] = ['lib/' + f, 'text/javascript'];
 const cache = {}; // cada archivo, comprimido una sola vez
 async function file(f) { return cache[f] ||= await (async () => { const raw = await fs.promises.readFile(path.join(__dirname, f)); return { raw, gz: /png$/.test(f) ? null : zlib.gzipSync(raw), tag: '"' + crypto.createHash('sha1').update(raw).digest('base64url') + '"' }; })(); }

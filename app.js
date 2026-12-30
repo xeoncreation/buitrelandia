@@ -117,7 +117,7 @@ async function animate() {
       else if (f.t === 'pay' && V) { doing = who(f.from) + ' paga ' + eur(f.n); render(); await V.pay(f.from, f.to, f.n); }
     }
     if (!ok()) return; G.players.forEach(p => { if (shown[p.id] === undefined) shown[p.id] = p.pos; }); g.players.forEach(p => { shown[p.id] = p.pos; });
-    if (V) { doing = 'Cambios en el tablero'; await V.sync(g, shown, true); if (ok() && g.status === 'fin') V.party(g.winner); }
+    if (V) { doing = 'Cambios en el tablero'; const ob = fx.find(f => f.t === 'build'); if (ob && ls.get('escenas', true) && E.drama(g.code, ob.n)) { doing = 'Desahucio en ' + E.BOARD[ob.i].name; render(); await V.sync(g, shown, true, ob); } else await V.sync(g, shown, true); if (ok() && g.status === 'fin') V.party(g.winner); }
   }
   if (!ok()) return; busy = false; G.players.forEach(p => { shown[p.id] = p.pos; }); render();
 }
@@ -248,10 +248,19 @@ $('rules').onclick = () => dlg(`<h2>Cómo se juega</h2><ul><li>Gana quien arruin
 /* ---------- Tablero 3D ---------- */
 const HORAS = { auto: ['🕒', 'Automático: según la hora de Madrid'], dia: ['☀️', 'Siempre de día'], noche: ['🌙', 'Siempre de noche'] };
 function hourBtn() { const h = ls.get('hora', 'auto'), x = document.querySelector('[data-tool=hora]'); x.textContent = HORAS[h][0]; x.setAttribute('aria-label', 'Luz del tablero. ' + HORAS[h][1]); }
+function sceneBtn() { document.querySelector('[data-tool=escenas]').textContent = 'Desahucios: ' + (ls.get('escenas', true) ? 'sí' : 'no'); }
 function drawer(on) { menu = on; document.body.classList.toggle('menu', on); if (on && G) panel(); }
 function flat() { if (V) V.flush(); V = null; document.body.classList.remove('g3'); $('stage').hidden = true; center.h = null; if (G) render(); }
+/** Galería para ver todas las escenas: añade ?escenas a la dirección. */
+async function gallery() {
+  const { BARRIOS, actosDe } = await import('./desahucios.js'), T = { judicial: 'Comisión judicial', llave: 'La llave no entra', cacerola: 'Cacerolada', tele: 'En directo', zapatilla: 'Zapatillazos', turistas: 'Llegan los turistas', cheque: 'El cheque' };
+  $('home').hidden = true; const d = document.createElement('section'); d.id = 'gal'; document.body.append(d); let i = BARRIOS[0], v = 0, on = false;
+  const draw = () => { d.innerHTML = `<label for="gb">Barrio</label><select id="gb">${BARRIOS.map(x => `<option value="${x}" ${x === i ? 'selected' : ''}>${E.BOARD[x].name}</option>`).join('')}</select><div class="ga">${actosDe(E.BOARD[i].g).map(a => `<button class="sun" data-acto="${a}">${T[a]}</button>`).join('')}</div><button class="ghost" data-salir>Ir al juego</button>`; const r = d.getBoundingClientRect(); V.setFree({ x: 0, y: 0, w: innerWidth, h: r.top }); };
+  draw(); V.follow(i, 8); d.onchange = e => { i = +e.target.value; draw(); V.follow(i, 8); };
+  d.onclick = async e => { const t = e.target.closest('button'); if (!t || on) return; if (t.dataset.salir !== undefined) { location.href = location.pathname; return; } on = true; d.classList.add('off'); V.setFree({ x: 0, y: 0, w: innerWidth, h: innerHeight }); await V.escena(i, t.dataset.acto, v++ * 17 + i, ls.get('nombre', '') || 'Fondo Carroña'); d.classList.remove('off'); on = false; draw(); V.follow(i, 8); };
+}
 function space() { // hueco que dejan libre los paneles: ahí se encuadra el tablero
-  if (!V || $('stage').hidden) return; const s = $('stage').getBoundingClientRect(); let y0 = 0, y1 = s.height;
+  if (!V || $('stage').hidden || $('gal')) return; const s = $('stage').getBoundingClientRect(); let y0 = 0, y1 = s.height;
   if (!$('game').hidden) { y0 = $('strip').getBoundingClientRect().bottom + 4; y1 = Math.min(y1, $('center').getBoundingClientRect().top - 6); } else y1 = s.height * .55; V.setFree({ x: 0, y: y0, w: s.width, h: y1 - y0 });
 }
 async function boot3d() {
@@ -262,7 +271,7 @@ async function boot3d() {
     $('stage').hidden = false; document.body.classList.add('g3');
     const v = m.createBoard($('stage'), { emoji: Object.fromEntries(Object.entries(TOK).map(([k, a]) => [k, k === 'buitre' ? '🦅' : a[0]])), hour: ls.get('hora', 'auto'), onCell: i => { if (G && G.status !== 'lobby') deed(i); }, onFail: () => { flat(); say('El 3D ha fallado en este dispositivo. Sigues con el tablero plano.'); } });
     v.col = m.PCOL; V = v; window.Tablero = v; center.h = null; new ResizeObserver(space).observe($('center')); new MutationObserver(space).observe($('game'), { attributes: true }); addEventListener('resize', space);
-    if (G && G.status !== 'lobby') { v.sync(G, shown, false).then(resume); render(); } space();
+    if (G && G.status !== 'lobby') { v.sync(G, shown, false).then(resume); render(); } space(); if (/[?&]escenas/.test(location.search)) gallery();
   } catch (e) { console.warn(e); flat(); }
 }
 
@@ -272,6 +281,7 @@ document.addEventListener('click', e => {
   if (d.tool === 'menu') drawer(!menu);
   else if (d.tool === 'vista' && V) { if (V.isWide()) V.follow(shown[S.me], 8.4); else V.wide(); }
   else if (d.tool === 'hora' && V) { const l = Object.keys(HORAS), h = l[(l.indexOf(ls.get('hora', 'auto')) + 1) % 3]; ls.set('hora', h); hourBtn(); V.setHour(h); say(HORAS[h][1] + '.'); }
+  else if (d.tool === 'escenas') { ls.set('escenas', !ls.get('escenas', true)); sceneBtn(); say(ls.get('escenas', true) ? 'Verás los desahucios.' : 'Escenas de desahucio desactivadas en este dispositivo.'); }
   else if (d.tool === 'plano') { ls.set('plano', !!V); location.reload(); }
   else if (d.who && V) { if (!P(d.who).out) V.follow(shown[d.who], 8.4); }
   else if (d.act) { const a = JSON.parse(d.act); if (a.t === 'huelga' || (V && ['construir', 'vender', 'vendergrupo'].includes(a.t))) { if ($('dlg').open) $('dlg').close(); drawer(false); } send(a); }
@@ -294,7 +304,7 @@ $('lopts').onchange = e => { if (e.target.id === 'rnd') send({ t: 'rondas', n: +
 $('chatf').onsubmit = async e => { e.preventDefault(); const x = $('chatx').value.trim(); if (!x) return; try { await net.chat(x); $('chatx').value = ''; } catch (y) { say(y.message); } };
 
 /* ---------- Arranque: enlace de invitación (#ABCDE) o personal (#ABCDE.clave) ---------- */
-document.querySelector('[data-tool=plano]').textContent = ls.get('plano', false) ? 'Tablero 3D' : 'Tablero plano'; hourBtn(); boot3d();
+document.querySelector('[data-tool=plano]').textContent = ls.get('plano', false) ? 'Tablero 3D' : 'Tablero plano'; hourBtn(); sceneBtn(); boot3d();
 logo().then(() => { if (G && G.status !== 'lobby') center(); }); home();
 function fromHash() {
   const m = !LOCAL_ONLY && location.hash.match(/^#([A-Za-z2-9]{5})(?:\.([\w-]{20,}))?$/); if (!m) return; const code = m[1].toUpperCase(), old = ls.get('salas', []).find(x => x.code === code);
